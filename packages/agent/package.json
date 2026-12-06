@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/agent-loop.ts"
+    ".": "./src/agent-loop.ts",
+    "./traced": "./src/agent-loop-tracing.ts",
+    "./traced/types": "./src/agent-loop-tracing.types.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
