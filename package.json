@@ -8,7 +8,8 @@
     "format:check": "oxlint -A all -D statement-padding/blank-lines && oxfmt --check",
     "lint": "oxlint",
     "test": "vitest run",
-    "typecheck": "pnpm --recursive run typecheck"
+    "typecheck": "pnpm --recursive run typecheck",
+    "kundi": "node packages/cli/src/cli.ts"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.96.0",

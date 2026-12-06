@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+import { join } from "node:path";
+import { stdin, stderr, stdout } from "node:process";
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import { runTracedAgentLoop } from "@kundi/agent/traced";
+import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/traced/types";
+import { z } from "zod";
+import { createLocalAgentSession } from "./local-agent-session.ts";
+import { kundiDirectory, readLocalFile, writeLocalFile } from "./local-files.ts";
+import { providerName, providers } from "./providers.ts";
+import { createToolRegistry, type ShellApproval } from "@kundi/tools";
+
+const configuration = z.object({
+  provider: providerName.optional(),
+  models: z
+    .object({ openai: z.string().min(1).optional(), xai: z.string().min(1).optional() })
+    .optional(),
+});
+const configurationFile = join(kundiDirectory("config"), "config.json");
+
+async function readConfiguration(): Promise<z.infer<typeof configuration>> {
+  const saved = await readLocalFile(configurationFile);
+
+  return saved === undefined ? {} : configuration.parse(JSON.parse(saved));
+}
+
+function escapeTerminalControls(text: string): string {
+  return text.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, (character) =>
+    character === "\n" || character === "\t"
+      ? character
+      : `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+const approveShellCommand: ShellApproval = async ({ command, directory }, signal) => {
+  const terminal = createInterface({ input: stdin, output: stderr });
+  const closed = new AbortController();
+
+  const closeApproval = () => closed.abort();
+
+  const request = escapeTerminalControls(JSON.stringify({ directory, command }));
+
+  terminal.once("close", closeApproval);
+  terminal.on("SIGINT", interrupt);
+
+  try {
+    const answer = await terminal.question(`\nRun shell command? ${request} [y/N] `, {
+      signal: AbortSignal.any([signal, closed.signal]),
+    });
+
+    return answer.trim().toLowerCase() === "y";
+  } catch (error) {
+    if (closed.signal.aborted && !signal.aborted) return false;
+
+    throw error;
+  } finally {
+    terminal.removeListener("close", closeApproval);
+    terminal.removeListener("SIGINT", interrupt);
+    terminal.close();
+  }
+};
+
+async function runPrompt(
+  prompt: string,
+  model: TracedAgentLoopOptions["model"],
+  tools: TracedAgentLoopOptions["tools"],
+  signal: AbortSignal,
+) {
+  const session = await createLocalAgentSession();
+  let trace: AgentTraceRecord | undefined;
+  let wroteText = false;
+  const outcome = await runTracedAgentLoop({
+    prompt,
+    signal,
+    maximumModelCalls: 8,
+    model,
+    tools,
+    sessionLog: session.log,
+    publishTrace(record) {
+      trace = record;
+    },
+    onText(text) {
+      wroteText = true;
+      stdout.write(stdout.isTTY ? escapeTerminalControls(text) : text);
+    },
+  }).finally(async () => {
+    if (wroteText) stdout.write("\n");
+
+    if (trace) await session.writeTrace(trace);
+  });
+
+  if (outcome.kind === "failed") throw new Error(outcome.message);
+
+  if (outcome.kind === "limit_reached") {
+    throw new Error(
+      outcome.limit === "model_calls"
+        ? "The agent reached its model call limit."
+        : "The agent reached its output limit.",
+    );
+  }
+
+  if (outcome.kind === "cancelled") signal.throwIfAborted();
+}
+
+async function main(signal: AbortSignal): Promise<void> {
+  const { values, positionals } = parseArgs({
+    options: {
+      help: { type: "boolean", short: "h" },
+      model: { type: "string" },
+      provider: { type: "string" },
+    },
+    allowPositionals: true,
+  });
+
+  if (values.help || positionals.length === 0) {
+    stdout.write(
+      'Usage: kundi [--provider openai|xai] [--model MODEL] "prompt"\n       kundi login [openai|xai]\n',
+    );
+
+    return;
+  }
+
+  const [command, selectedProvider, ...extra] = positionals;
+  const saved = await readConfiguration();
+  const selected = values.provider ?? (command === "login" ? selectedProvider : undefined);
+  const provider =
+    selected === undefined ? (saved.provider ?? "openai") : providerName.parse(selected);
+
+  if (command === "login") {
+    if (extra.length > 0 || (selectedProvider && values.provider) || values.model) {
+      throw new Error("Usage: kundi login [openai|xai]");
+    }
+
+    await providers[provider].login(signal);
+    await writeLocalFile(configurationFile, JSON.stringify({ ...saved, provider }));
+    stderr.write(`Selected provider ${provider}\n`);
+
+    return;
+  }
+
+  if (!command?.trim() || selectedProvider !== undefined)
+    throw new Error("Pass the prompt as one quoted argument.");
+
+  const approval = stdin.isTTY && stderr.isTTY ? approveShellCommand : undefined;
+  const tools = await createToolRegistry(process.cwd(), approval);
+  const model = await providers[provider].model(
+    values.model ?? saved.models?.[provider],
+    signal,
+    tools.definitions,
+  );
+
+  await runPrompt(command, model, tools, signal);
+}
+
+const cancellation = new AbortController();
+
+const interrupt = () => cancellation.abort(new Error("Interrupted."));
+
+process.once("SIGINT", interrupt);
+
+try {
+  await main(cancellation.signal);
+} catch (error) {
+  stderr.write(`kundi: ${error instanceof Error ? error.message : "The command failed."}\n`);
+  process.exitCode = cancellation.signal.aborted ? 130 : 1;
+} finally {
+  process.removeListener("SIGINT", interrupt);
+}
