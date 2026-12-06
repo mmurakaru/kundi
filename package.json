@@ -12,6 +12,7 @@
     "kundi": "node packages/cli/src/cli.ts"
   },
   "devDependencies": {
+    "@changesets/cli": "3.1.0",
     "@oxlint/plugins": "1.96.0",
     "@types/node": "24.19.4",
     "oxfmt": "0.81.0",

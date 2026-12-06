@@ -1,5 +1,6 @@
 {
   "name": "@kundi/cli",
+  "version": "0.0.0",
   "private": true,
   "bin": {
     "kundi": "./src/cli.ts"

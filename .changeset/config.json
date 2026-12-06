@@ -1,0 +1,9 @@
+{
+  "baseBranch": "main",
+  "commit": false,
+  "format": "oxfmt",
+  "privatePackages": {
+    "version": true,
+    "tag": false
+  }
+}
