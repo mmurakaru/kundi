@@ -1,0 +1,15 @@
+{
+  "name": "@kundi/tools",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/registry.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@kundi/agent": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
