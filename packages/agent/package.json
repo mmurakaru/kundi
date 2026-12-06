@@ -1,0 +1,11 @@
+{
+  "name": "@kundi/agent",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/agent-loop.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

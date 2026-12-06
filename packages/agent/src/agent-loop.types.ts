@@ -1,0 +1,87 @@
+type StructuredValue =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly StructuredValue[]
+  | { readonly [key: string]: StructuredValue };
+
+export type AgentToolCall = {
+  readonly identifier: string;
+  readonly name: string;
+  readonly arguments: StructuredValue;
+};
+
+export type AgentMessage =
+  | { readonly role: "user"; readonly text: string }
+  | {
+      readonly role: "assistant";
+      readonly text: string;
+      readonly toolCalls: readonly AgentToolCall[];
+    }
+  | { readonly role: "tool"; readonly callIdentifier: string; readonly result: AgentToolResult };
+
+export type AgentToolResult =
+  | { readonly kind: "success"; readonly output: StructuredValue }
+  | { readonly kind: "error" | "skipped"; readonly message: string };
+
+type AgentModelResponse = {
+  readonly text: string;
+} & (
+  | { readonly kind: "completed" | "output_limit" }
+  | { readonly kind: "tool_calls"; readonly calls: readonly AgentToolCall[] }
+);
+
+export type AgentLoopOutcome =
+  | { readonly kind: "completed" | "cancelled" }
+  | { readonly kind: "limit_reached"; readonly limit: "model_calls" | "model_output" }
+  | { readonly kind: "failed"; readonly message: string };
+
+export type AgentSessionEvent =
+  | { readonly kind: "message_added"; readonly message: AgentMessage }
+  | { readonly kind: "tool_started"; readonly callIdentifier: string };
+
+export type SessionLog<Event = AgentSessionEvent> = {
+  readonly sessionIdentifier: string;
+  readMessages(): Promise<readonly AgentMessage[]>;
+  append(event: Event): Promise<void>;
+};
+
+export type AgentOperation =
+  | { readonly kind: "model" }
+  | { readonly kind: "tool"; readonly name: string; readonly callIdentifier: string };
+
+export type AgentOperationRecord = {
+  readonly operation: AgentOperation;
+  readonly startedAt: number;
+  readonly finishedAt: number;
+  readonly outcome: "completed" | "cancelled" | "failed";
+};
+
+export type AgentLoopEvent =
+  | { readonly kind: "run_started"; readonly startedAt: number }
+  | { readonly kind: "operation_finished"; readonly record: AgentOperationRecord }
+  | {
+      readonly kind: "run_finished";
+      readonly finishedAt: number;
+      readonly outcome: AgentLoopOutcome;
+    };
+
+export type AgentLoopOptions = {
+  readonly prompt: string;
+  readonly maximumModelCalls: number;
+  readonly signal: AbortSignal;
+  readonly sessionLog: SessionLog;
+  readonly model: {
+    streamResponse(input: {
+      readonly messages: readonly AgentMessage[];
+      readonly signal: AbortSignal;
+      readonly onText: (text: string) => void;
+    }): Promise<AgentModelResponse>;
+  };
+  readonly tools: {
+    run(call: AgentToolCall, signal: AbortSignal): Promise<StructuredValue>;
+  };
+  readonly onEvent?: (event: AgentLoopEvent) => void;
+  readonly onText: (text: string) => void;
+};

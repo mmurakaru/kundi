@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  createAgentLoopTestContext,
+  pauseAgentLoopTestOperation,
+} from "./agent-loop-test-context.ts";
+import { type AgentLoopOptions, runAgentLoop } from "./agent-loop.ts";
+
+const READ_CALL = {
+  identifier: "read",
+  name: "read",
+  arguments: "notes.txt",
+};
+
+const EDIT_CALL = {
+  identifier: "edit",
+  name: "edit_file",
+  arguments: "notes.txt",
+};
+
+type ModelResponse = Awaited<ReturnType<AgentLoopOptions["model"]["streamResponse"]>>;
+
+describe(runAgentLoop, () => {
+  it("waits for the full model response before running a tool", async () => {
+    // Arrange
+    const { options, streamResponse, runTool } = createAgentLoopTestContext();
+    const modelResponse = pauseAgentLoopTestOperation<ModelResponse>();
+
+    streamResponse.mockImplementationOnce(modelResponse.run);
+
+    // Act
+    const completion = runAgentLoop(options);
+
+    // Assert
+    try {
+      await modelResponse.started;
+      expect(runTool).not.toHaveBeenCalled();
+    } finally {
+      modelResponse.finish({ kind: "tool_calls", text: "", calls: [READ_CALL] });
+      await completion;
+    }
+
+    expect(runTool).toHaveBeenCalledExactlyOnceWith(READ_CALL, options.signal);
+  });
+
+  it("runs tools in order and records their results before the next model request", async () => {
+    // Arrange
+    const { options, streamResponse, runTool, sessionEvents } = createAgentLoopTestContext();
+    const firstTool = pauseAgentLoopTestOperation<string>();
+    let recordedCallsAtNextRequest: string[] = [];
+
+    streamResponse
+      .mockResolvedValueOnce({
+        kind: "tool_calls",
+        text: "",
+        calls: [READ_CALL, EDIT_CALL],
+      })
+      .mockImplementationOnce(async () => {
+        recordedCallsAtNextRequest = sessionEvents.flatMap((event) =>
+          event.kind === "message_added" && event.message.role === "tool"
+            ? [event.message.callIdentifier]
+            : [],
+        );
+
+        return { kind: "completed", text: "Done" };
+      });
+    runTool.mockImplementationOnce(firstTool.run).mockResolvedValueOnce("file updated");
+
+    // Act
+    const completion = runAgentLoop(options);
+
+    // Assert
+    try {
+      await firstTool.started;
+      expect(runTool).toHaveBeenCalledExactlyOnceWith(READ_CALL, options.signal);
+      expect(streamResponse).toHaveBeenCalledTimes(1);
+    } finally {
+      firstTool.finish("file content");
+      await completion;
+    }
+
+    await expect(completion).resolves.toEqual({ kind: "completed" });
+    expect(runTool).toHaveBeenNthCalledWith(2, EDIT_CALL, options.signal);
+    expect(recordedCallsAtNextRequest).toEqual(["read", "edit"]);
+    expect(streamResponse.mock.calls[1]?.[0].messages.slice(-2)).toMatchObject([
+      { role: "tool", callIdentifier: "read" },
+      { role: "tool", callIdentifier: "edit" },
+    ]);
+  });
+});
