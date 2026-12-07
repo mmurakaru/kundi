@@ -5,7 +5,7 @@ import { OPENAI_RESOURCE } from "./openai-oauth.ts";
 import { responsesModel } from "./responses-model.ts";
 import { signInWithXai, xaiAccessToken } from "./xai-sign-in.ts";
 
-const XAI_RESOURCE = "https://api.x.ai/v1";
+export const XAI_RESOURCE = "https://api.x.ai/v1";
 
 async function firstOpenAIModel(accessToken: string, signal: AbortSignal): Promise<string> {
   const response = await fetch(`${OPENAI_RESOURCE}/models`, {
