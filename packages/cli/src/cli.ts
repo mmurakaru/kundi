@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { stdin, stderr, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -7,22 +7,72 @@ import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/traced/types";
 import { z } from "zod";
 import { createLocalAgentSession } from "./local-agent-session.ts";
-import { kundiDirectory, readLocalFile, writeLocalFile } from "./local-files.ts";
+import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
 import { providerName, providers } from "./providers.ts";
 import { createToolRegistry, type ShellApproval } from "@kundi/tools";
 
-const configuration = z.object({
+const configuration = z.looseObject({
   provider: providerName.optional(),
   models: z
-    .object({ openai: z.string().min(1).optional(), xai: z.string().min(1).optional() })
+    .looseObject({ openai: z.string().min(1).optional(), xai: z.string().min(1).optional() })
     .optional(),
 });
 const configurationFile = join(kundiDirectory("config"), "config.json");
+const SET_PROVIDER_USAGE = "kundi config set provider <openai|xai>";
+const HELP_TEXT = `Usage
+  kundi [--provider <openai|xai>] [--model <model>] "prompt"
+  kundi login [openai|xai]
+  ${SET_PROVIDER_USAGE}
+
+Commands
+  login                Sign in and set the default provider
+  config set provider  Set the default provider
+
+Options
+  -h, --help           Show this help
+  --provider           Choose a provider for one prompt
+  --model              Choose a model for one prompt
+`;
 
 async function readConfiguration(): Promise<z.infer<typeof configuration>> {
   const saved = await readLocalFile(configurationFile);
 
   return saved === undefined ? {} : configuration.parse(JSON.parse(saved));
+}
+
+async function saveDefaultProvider(
+  provider: z.infer<typeof providerName>,
+  signal: AbortSignal,
+): Promise<void> {
+  await withLocalLock(dirname(configurationFile), async () => {
+    signal.throwIfAborted();
+    const saved = await readConfiguration();
+
+    await writeLocalFile(configurationFile, JSON.stringify({ ...saved, provider }));
+  });
+}
+
+async function configureProvider(
+  arguments_: readonly string[],
+  options: { readonly provider?: string | undefined; readonly model?: string | undefined },
+  signal: AbortSignal,
+): Promise<void> {
+  const [operation, key, value, ...unexpected] = arguments_;
+  const selected = providerName.safeParse(value);
+
+  if (
+    operation !== "set" ||
+    key !== "provider" ||
+    !selected.success ||
+    unexpected.length > 0 ||
+    options.provider !== undefined ||
+    options.model !== undefined
+  ) {
+    throw new Error(`Usage: ${SET_PROVIDER_USAGE}`);
+  }
+
+  await saveDefaultProvider(selected.data, signal);
+  stdout.write(`${selected.data}\n`);
 }
 
 function escapeTerminalControls(text: string): string {
@@ -114,14 +164,20 @@ async function main(signal: AbortSignal): Promise<void> {
   });
 
   if (values.help || positionals.length === 0) {
-    stdout.write(
-      'Usage: kundi [--provider openai|xai] [--model MODEL] "prompt"\n       kundi login [openai|xai]\n',
-    );
+    stdout.write(HELP_TEXT);
 
     return;
   }
 
-  const [command, selectedProvider, ...extra] = positionals;
+  const [command, ...arguments_] = positionals;
+
+  if (command === "config") {
+    await configureProvider(arguments_, values, signal);
+
+    return;
+  }
+
+  const [selectedProvider, ...extra] = arguments_;
   const saved = await readConfiguration();
   const selected = values.provider ?? (command === "login" ? selectedProvider : undefined);
   const provider =
@@ -133,7 +189,7 @@ async function main(signal: AbortSignal): Promise<void> {
     }
 
     await providers[provider].login(signal);
-    await writeLocalFile(configurationFile, JSON.stringify({ ...saved, provider }));
+    await saveDefaultProvider(provider, signal);
     stderr.write(`Selected provider ${provider}\n`);
 
     return;

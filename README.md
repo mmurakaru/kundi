@@ -20,6 +20,14 @@ prompt
 pnpm kundi "List all available agent tools"
 ```
 
+Set the default provider without signing in again.
+
+```bash
+pnpm kundi config set provider xai
+```
+
+Show commands and options with `pnpm kundi --help`.
+
 ## Tools
 
 | Action                          | Tool    |
