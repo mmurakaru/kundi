@@ -7,8 +7,8 @@ import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./
 
 const GROK_CLIENT_IDENTIFIER = "b1a00492-073a-47ea-816f-4c329264a828";
 const GROK_OAUTH_ISSUER = "https://auth.x.ai";
-const DEVICE_AUTHORIZATION_ENDPOINT = `${GROK_OAUTH_ISSUER}/oauth2/device/code`;
-const TOKEN_ENDPOINT = `${GROK_OAUTH_ISSUER}/oauth2/token`;
+export const GROK_DEVICE_AUTHORIZATION_ENDPOINT = `${GROK_OAUTH_ISSUER}/oauth2/device/code`;
+export const GROK_TOKEN_ENDPOINT = `${GROK_OAUTH_ISSUER}/oauth2/token`;
 const GROK_OAUTH_SCOPES = "openid profile email offline_access grok-cli:access api:access";
 const nonempty = z.string().min(1);
 const MAXIMUM_TIMER_DELAY = 2_147_483_647;
@@ -114,7 +114,7 @@ async function pollDeviceAuthorization(
 
       try {
         response = await postOAuthForm(
-          TOKEN_ENDPOINT,
+          GROK_TOKEN_ENDPOINT,
           {
             grant_type: "urn:ietf:params:oauth:grant-type:device_code",
             device_code: device.device_code,
@@ -163,7 +163,7 @@ async function pollDeviceAuthorization(
 
 export async function signInWithXai(signal: AbortSignal): Promise<void> {
   const response = await postOAuthForm(
-    DEVICE_AUTHORIZATION_ENDPOINT,
+    GROK_DEVICE_AUTHORIZATION_ENDPOINT,
     { scope: GROK_OAUTH_SCOPES, referrer: "kundi" },
     signal,
   );
@@ -214,7 +214,7 @@ export async function xaiAccessToken(signal: AbortSignal): Promise<string | unde
     if (session.expiresAt > Date.now() + 60_000) return session.accessToken;
 
     const response = await postOAuthForm(
-      TOKEN_ENDPOINT,
+      GROK_TOKEN_ENDPOINT,
       {
         grant_type: "refresh_token",
         refresh_token: session.refreshToken,
