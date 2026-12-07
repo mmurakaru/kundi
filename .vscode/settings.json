@@ -1,3 +1,9 @@
 {
-	"js/ts.tsdk.path": "node_modules/typescript"
+	"js/ts.tsdk.path": "node_modules/typescript",
+	"[typescript]": {
+		"editor.defaultFormatter": "oxc.oxc-vscode",
+		"editor.codeActionsOnSave": {
+			"source.removeUnusedImports": "never"
+		}
+	}
 }
