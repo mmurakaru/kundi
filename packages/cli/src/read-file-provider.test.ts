@@ -61,7 +61,7 @@ describe("read provider round trip", () => {
       const onText = vi.fn<TracedAgentLoopOptions["onText"]>();
 
       // Act
-      const outcome = await runTracedAgentLoop({
+      const loopResult = await runTracedAgentLoop({
         prompt: "Describe this project.",
         maximumModelCalls: 2,
         signal,
@@ -78,7 +78,7 @@ describe("read provider round trip", () => {
       await session.writeTrace(trace);
 
       // Assert
-      expect(outcome).toEqual({ kind: "completed" });
+      expect(loopResult).toEqual({ kind: "completed" });
       expect(onText.mock.calls).toEqual([["Hello"], ["!"]]);
       const initialRequest = z
         .looseObject({ tools: z.array(z.looseObject({ name: z.string() })) })

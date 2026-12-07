@@ -1,6 +1,6 @@
 import type {
   AgentLoopOptions,
-  AgentLoopOutcome,
+  AgentLoopResult,
   AgentMessage,
   AgentOperation,
   AgentSessionEvent,
@@ -11,11 +11,11 @@ import type {
 export type {
   AgentLoopEvent,
   AgentLoopOptions,
-  AgentLoopOutcome,
+  AgentLoopResult,
   SessionLog,
 } from "./agent-loop.types.ts";
 
-export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOutcome> {
+export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { maximumModelCalls, onEvent } = options;
 
   if (!Number.isSafeInteger(maximumModelCalls) || maximumModelCalls < 1) {
@@ -23,29 +23,31 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   }
 
   onEvent?.({ kind: "run_started", startedAt: Date.now() });
-  let outcome: AgentLoopOutcome = {
+
+  let loopResult: AgentLoopResult = {
     kind: "failed",
     message: "Agent loop could not finish",
   };
 
   try {
-    outcome = await executeAgentLoop(options);
+    loopResult = await executeAgentLoop(options);
 
-    return outcome;
+    return loopResult;
   } catch (error) {
-    outcome = {
+    loopResult = {
       kind: "failed",
       message: error instanceof Error ? error.message : String(error),
     };
     throw error;
   } finally {
-    onEvent?.({ kind: "run_finished", finishedAt: Date.now(), outcome });
+    onEvent?.({ kind: "run_finished", finishedAt: Date.now(), result: loopResult });
   }
 }
 
-async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOutcome> {
+async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { sessionLog, model, tools, prompt, signal, onText, maximumModelCalls } = options;
-  let outcome: AgentLoopOutcome = {
+
+  let loopResult: AgentLoopResult = {
     kind: "limit_reached",
     limit: "model_calls",
   };
@@ -76,6 +78,7 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOut
 
     for (let modelCall = 1; modelCall <= maximumModelCalls; modelCall++) {
       signal.throwIfAborted();
+
       const response = await recordAgentOperation(options, { kind: "model" }, () =>
         model.streamResponse({ messages: [...messages], signal, onText }),
       );
@@ -86,17 +89,19 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOut
         text: response.text,
         toolCalls,
       });
+
       pendingToolCalls = toolCalls;
       settledToolCalls = 0;
+
       signal.throwIfAborted();
 
       if (response.kind === "output_limit") {
-        outcome = { kind: "limit_reached", limit: "model_output" };
+        loopResult = { kind: "limit_reached", limit: "model_output" };
         break;
       }
 
       if (toolCalls.length === 0) {
-        outcome = { kind: "completed" };
+        loopResult = { kind: "completed" };
         break;
       }
 
@@ -104,10 +109,12 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOut
 
       for (const call of toolCalls) {
         signal.throwIfAborted();
+
         await appendEvent({
           kind: "tool_started",
           callIdentifier: call.identifier,
         });
+
         let result: AgentToolResult;
 
         try {
@@ -128,11 +135,13 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOut
             message: error instanceof Error ? error.message : String(error),
           };
         }
+
         await appendMessage({
           role: "tool",
           callIdentifier: call.identifier,
           result,
         });
+
         settledToolCalls++;
         signal.throwIfAborted();
       }
@@ -140,7 +149,7 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOut
   } catch (error) {
     if (sessionLogWriteFailed) throw error;
 
-    outcome = signal.aborted
+    loopResult = signal.aborted
       ? { kind: "cancelled" }
       : {
           kind: "failed",
@@ -156,13 +165,13 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopOut
         callIdentifier: call.identifier,
         result: {
           kind: "skipped",
-          message: `Agent loop stopped before dispatch (${outcome.kind})`,
+          message: `Agent loop stopped before dispatch (${loopResult.kind})`,
         },
       },
     });
   }
 
-  return outcome;
+  return loopResult;
 }
 
 async function recordAgentOperation<Result>(
@@ -175,17 +184,17 @@ async function recordAgentOperation<Result>(
   if (!onEvent) return run();
 
   const startedAt = Date.now();
-  let outcome: "completed" | "cancelled" | "failed" = "completed";
+  let status: "completed" | "cancelled" | "failed" = "completed";
 
   try {
     return await run();
   } catch (error) {
-    outcome = signal.aborted ? "cancelled" : "failed";
+    status = signal.aborted ? "cancelled" : "failed";
     throw error;
   } finally {
     onEvent({
       kind: "operation_finished",
-      record: { operation, startedAt, finishedAt: Date.now(), outcome },
+      record: { operation, startedAt, finishedAt: Date.now(), result: status },
     });
   }
 }

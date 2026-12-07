@@ -120,7 +120,7 @@ async function runPrompt(
   const session = await createLocalAgentSession();
   let trace: AgentTraceRecord | undefined;
   let wroteText = false;
-  const outcome = await runTracedAgentLoop({
+  const loopResult = await runTracedAgentLoop({
     prompt,
     signal,
     maximumModelCalls: 8,
@@ -140,17 +140,17 @@ async function runPrompt(
     if (trace) await session.writeTrace(trace);
   });
 
-  if (outcome.kind === "failed") throw new Error(outcome.message);
+  if (loopResult.kind === "failed") throw new Error(loopResult.message);
 
-  if (outcome.kind === "limit_reached") {
+  if (loopResult.kind === "limit_reached") {
     throw new Error(
-      outcome.limit === "model_calls"
+      loopResult.limit === "model_calls"
         ? "The agent reached its model call limit."
         : "The agent reached its output limit.",
     );
   }
 
-  if (outcome.kind === "cancelled") signal.throwIfAborted();
+  if (loopResult.kind === "cancelled") signal.throwIfAborted();
 }
 
 async function main(signal: AbortSignal): Promise<void> {

@@ -1,6 +1,6 @@
 import type {
   AgentLoopOptions,
-  AgentLoopOutcome,
+  AgentLoopResult,
   AgentOperationRecord,
   AgentSessionEvent,
   SessionLog,
@@ -11,7 +11,7 @@ export type TracedAgentSessionEvent = {
 } & (
   | AgentSessionEvent
   | { readonly kind: "trace_started" }
-  | { readonly kind: "trace_finished"; readonly outcome: AgentLoopOutcome }
+  | { readonly kind: "trace_finished"; readonly result: AgentLoopResult }
 );
 
 export type AgentTraceRecord = {
@@ -19,7 +19,7 @@ export type AgentTraceRecord = {
   readonly sessionIdentifier: string;
   readonly startedAt: number;
   readonly finishedAt: number;
-  readonly outcome: AgentLoopOutcome;
+  readonly result: AgentLoopResult;
   readonly spans: readonly AgentOperationRecord[];
 };
 

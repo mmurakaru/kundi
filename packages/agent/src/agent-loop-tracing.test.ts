@@ -18,7 +18,7 @@ describe(runTracedAgentLoop, () => {
     });
 
     // Act
-    const outcome = await runTracedAgentLoop({
+    const loopResult = await runTracedAgentLoop({
       ...options,
       publishTrace,
       sessionLog: {
@@ -30,7 +30,7 @@ describe(runTracedAgentLoop, () => {
     });
 
     // Assert
-    expect(outcome).toEqual({ kind: "completed" });
+    expect(loopResult).toEqual({ kind: "completed" });
     expect(publishTrace).toHaveBeenCalledOnce();
     const trace = publishTrace.mock.calls[0]?.[0];
 
@@ -45,6 +45,6 @@ describe(runTracedAgentLoop, () => {
       Array.from({ length: sessionEvents.length }, () => trace.traceIdentifier),
     );
     expect(sessionEvents[0]?.kind).toBe("trace_started");
-    expect(sessionEvents.at(-1)).toMatchObject({ kind: "trace_finished", outcome });
+    expect(sessionEvents.at(-1)).toMatchObject({ kind: "trace_finished", result: loopResult });
   });
 });
