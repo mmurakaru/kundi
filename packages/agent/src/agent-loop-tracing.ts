@@ -1,23 +1,23 @@
-import { type AgentLoopOutcome, runAgentLoop } from "./agent-loop.ts";
+import { type AgentLoopResult, runAgentLoop } from "./agent-loop.ts";
 import type { AgentOperationRecord } from "./agent-loop.types.ts";
 import type { TracedAgentLoopOptions } from "./agent-loop-tracing.types.ts";
 
 export async function runTracedAgentLoop(
   options: TracedAgentLoopOptions,
-): Promise<AgentLoopOutcome> {
+): Promise<AgentLoopResult> {
   const { sessionLog, publishTrace, ...loopOptions } = options;
   const traceIdentifier = crypto.randomUUID().replaceAll("-", "");
   const spans: AgentOperationRecord[] = [];
   let startedAt = Date.now();
   let finishedAt: number | undefined;
-  let outcome: AgentLoopOutcome = {
+  let loopResult: AgentLoopResult = {
     kind: "failed",
     message: "Agent loop could not finish",
   };
 
   try {
     await sessionLog.append({ kind: "trace_started", traceIdentifier });
-    outcome = await runAgentLoop({
+    loopResult = await runAgentLoop({
       ...loopOptions,
       sessionLog: {
         sessionIdentifier: sessionLog.sessionIdentifier,
@@ -41,12 +41,12 @@ export async function runTracedAgentLoop(
     await sessionLog.append({
       kind: "trace_finished",
       traceIdentifier,
-      outcome,
+      result: loopResult,
     });
 
-    return outcome;
+    return loopResult;
   } catch (error) {
-    outcome = {
+    loopResult = {
       kind: "failed",
       message: error instanceof Error ? error.message : String(error),
     };
@@ -57,7 +57,7 @@ export async function runTracedAgentLoop(
       sessionIdentifier: sessionLog.sessionIdentifier,
       startedAt,
       finishedAt: finishedAt ?? Date.now(),
-      outcome,
+      result: loopResult,
       spans,
     });
   }

@@ -32,7 +32,7 @@ type AgentModelResponse = {
   | { readonly kind: "tool_calls"; readonly calls: readonly AgentToolCall[] }
 );
 
-export type AgentLoopOutcome =
+export type AgentLoopResult =
   | { readonly kind: "completed" | "cancelled" }
   | { readonly kind: "limit_reached"; readonly limit: "model_calls" | "model_output" }
   | { readonly kind: "failed"; readonly message: string };
@@ -55,7 +55,7 @@ export type AgentOperationRecord = {
   readonly operation: AgentOperation;
   readonly startedAt: number;
   readonly finishedAt: number;
-  readonly outcome: "completed" | "cancelled" | "failed";
+  readonly result: "completed" | "cancelled" | "failed";
 };
 
 export type AgentLoopEvent =
@@ -64,7 +64,7 @@ export type AgentLoopEvent =
   | {
       readonly kind: "run_finished";
       readonly finishedAt: number;
-      readonly outcome: AgentLoopOutcome;
+      readonly result: AgentLoopResult;
     };
 
 export type AgentLoopOptions = {
