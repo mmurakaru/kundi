@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -85,5 +85,54 @@ describe("CLI provider selection", () => {
     expect(afterLogin.stdout.trim()).toBe("xai");
     expect(override.stdout.trim()).toBe("openai");
     expect(nextPrompt.stdout.trim()).toBe("xai");
+  });
+});
+
+describe("CLI configuration", () => {
+  it("documents and sets the default provider without contacting a provider", async () => {
+    // Arrange
+    const directory = await createProviderTestDirectory();
+    const configHome = join(directory, "config");
+    const configDirectory = join(configHome, "kundi");
+    const configFile = join(configDirectory, "config.json");
+    const transport = join(directory, "transport.mjs");
+
+    await mkdir(configDirectory, { recursive: true });
+    await writeFile(
+      configFile,
+      JSON.stringify({ provider: "openai", models: { openai: "fixture-model" } }),
+    );
+    await writeFile(
+      transport,
+      'globalThis.fetch = async () => { throw new Error("Unexpected network request"); };',
+    );
+
+    const invoke = (arguments_: readonly string[]) =>
+      executeFile(process.execPath, ["--import", transport, CLI_ENTRY, ...arguments_], {
+        cwd: directory,
+        env: {
+          ...process.env,
+          XDG_CONFIG_HOME: configHome,
+          XDG_STATE_HOME: join(directory, "state"),
+        },
+      });
+
+    // Act
+    const help = await invoke(["--help"]);
+    const selected = await invoke(["config", "set", "provider", "xai"]);
+
+    // Assert
+    expect(help.stdout).toContain("kundi config set provider <openai|xai>");
+    expect(help.stdout).toContain("--provider");
+    expect(help.stderr).toBe("");
+    expect(selected.stdout).toBe("xai\n");
+    expect(JSON.parse(await readFile(configFile, "utf8"))).toEqual({
+      provider: "xai",
+      models: { openai: "fixture-model" },
+    });
+    await expect(invoke(["config", "set", "provider", "invalid"])).rejects.toMatchObject({
+      code: 1,
+    });
+    expect(JSON.parse(await readFile(configFile, "utf8"))).toMatchObject({ provider: "xai" });
   });
 });
