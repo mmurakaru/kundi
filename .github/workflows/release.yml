@@ -1,6 +1,8 @@
 name: npm release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -11,10 +13,57 @@ on:
 permissions:
   contents: read
 
+concurrency: npm-release-${{ github.ref }}
+
 jobs:
+  version:
+    name: Plan release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: Check for a release
+        id: plan
+        shell: bash
+        env:
+          PREVIOUS_MAIN: ${{ github.event.before }}
+        run: |
+          release_plan="$RUNNER_TEMP/kundi-release-plan.json"
+          pnpm exec changeset status --output "$release_plan"
+          pending_releases=$(jq -er '.releases | arrays | length' "$release_plan")
+          if [[ "$pending_releases" -gt 0 ]]; then
+            echo "version=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          previous_version=$(git show "$PREVIOUS_MAIN:packages/cli/package.json" | jq -er .version)
+          current_version=$(jq -er .version packages/cli/package.json)
+          if [[ "$current_version" != "$previous_version" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        if: steps.plan.outputs.version == 'true'
+        with:
+          script: pnpm exec changeset version
+          pr-title: "Release: version Kundi"
+          commit-message: "chore: version Kundi"
+
   pack:
     name: Pack and test the CLI
+    needs: version
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.version.outputs.publish == 'true') }}
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ inputs.publish || needs.version.outputs.publish == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,8 +95,7 @@ jobs:
   publish:
     name: Publish to npm
     needs: pack
-    if: inputs.publish && github.ref == 'refs/heads/main'
-    concurrency: npm-publish
+    if: needs.pack.outputs.publish == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -65,7 +113,17 @@ jobs:
         run: |
           tarball=(./dist/npm/*.tgz)
           test "${#tarball[@]}" -eq 1
-          version=$(tar -xOf "${tarball[0]}" package/package.json | jq -er .version)
+          manifest=$(tar -xOf "${tarball[0]}" package/package.json)
+          package_name=$(jq -er .name <<< "$manifest")
+          version=$(jq -er .version <<< "$manifest")
+          status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' \
+            "https://registry.npmjs.org/${package_name/\//%2F}/$version")
+          case "$status" in
+            200) echo "Kundi $version is already published."; exit 0 ;;
+            404) ;;
+            *) echo "::error::npm version lookup returned HTTP $status."; exit 1 ;;
+          esac
+
           dist_tag=latest
           if [[ "$version" == *-* ]]; then
             dist_tag=beta
