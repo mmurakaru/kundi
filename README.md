@@ -37,6 +37,5 @@ pnpm kundi config set provider xai
 | Write a file                    | `write` |
 | Run commands                    | `shell` |
 
-
 > [!NOTE]
-`shell` asks for approval before each command and is available in an interactive terminal.
+> `shell` asks for approval before each command and is available in an interactive terminal.
