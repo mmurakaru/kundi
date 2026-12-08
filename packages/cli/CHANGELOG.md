@@ -1,5 +1,16 @@
 # @kundi/cli
 
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- Save a default provider, select a provider or model per prompt, and show help for nested commands.
+  Store local traces with a schema version.
+- Updated dependencies
+- Updated dependencies
+  - @kundi/agent@0.1.0-beta.1
+  - @kundi/tools@0.1.0-beta.1
+
 ## 0.1.0-beta.0
 
 ### Minor Changes
