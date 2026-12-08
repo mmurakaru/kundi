@@ -1,5 +1,13 @@
 # @kundi/tools
 
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- Name workspace search and shell limits and the file modes used for workspace writes.
+- Updated dependencies
+  - @kundi/agent@0.1.0-beta.1
+
 ## 0.1.0-beta.0
 
 ### Minor Changes
