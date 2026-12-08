@@ -39,7 +39,7 @@ globalThis.fetch = async (target, options) => {
         expires_in: 3600,
       });
     case `${OPENAI_RESOURCE}/models`:
-      return Response.json({ models: [{ slug: "fixture-model", visibility: "list" }] });
+      return Response.json({ models: [{ slug: "gpt-6.2-sol", visibility: "list" }] });
     case `${OPENAI_RESOURCE}/responses`:
       return providerResponseStream("openai");
     case `${XAI_RESOURCE}/responses`:

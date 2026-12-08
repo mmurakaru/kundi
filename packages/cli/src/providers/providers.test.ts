@@ -12,14 +12,14 @@ import {
 const signal = new AbortController().signal;
 
 describe("OpenAI provider", () => {
-  it("uses the saved ChatGPT token to select a listed model and stream a response", async () => {
+  it("uses the saved ChatGPT token and selects the default model regardless of catalog order", async () => {
     // Arrange
     await savedChatGPTAccount(Date.now() + 3_600_000);
     const requests = interceptRequests((request) => {
       if (request.method === "GET") {
         return Response.json({
           models: [
-            { slug: "hidden", visibility: "hidden" },
+            { slug: "gpt-6.2-astra", visibility: "list" },
             { slug: "gpt-6.2-sol", visibility: "list" },
           ],
         });
@@ -50,6 +50,25 @@ describe("OpenAI provider", () => {
     });
     expect(onText.mock.calls).toEqual([["Hello"], ["!"]]);
     expect(response).toEqual({ kind: "completed", text: "Hello!" });
+  });
+
+  it("asks for a model override when the default is unavailable", async () => {
+    // Arrange
+    await savedChatGPTAccount(Date.now() + 3_600_000);
+    interceptRequests(() =>
+      Response.json({
+        models: [
+          { slug: "gpt-6.2-astra", visibility: "list" },
+          { slug: "gpt-6.2-sol", visibility: "hidden" },
+        ],
+      }),
+    );
+
+    // Act
+    const model = providers.openai.model(undefined, signal);
+
+    // Assert
+    await expect(model).rejects.toThrow("Specify a model with --model.");
   });
 
   it("serializes refreshes and saves the rotated credentials with owner-only permissions", async () => {
