@@ -28,3 +28,10 @@ jobs:
         run: pnpm typecheck
       - name: Vitest
         run: pnpm test
+      - name: Benchmark latency budget
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/kundi-benchmarks.json"
+          pnpm bench --reporter=json --outputFile.json="$report"
+          node benchmarks/check-latency-budget.mjs "$report" | tee -a "$GITHUB_STEP_SUMMARY"
