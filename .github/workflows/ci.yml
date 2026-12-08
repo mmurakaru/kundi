@@ -15,8 +15,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
+      - name: Require a Changeset
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha }}
+        run: |
+          new_changesets=$(git diff --no-renames --name-only --diff-filter=A "$BASE_COMMIT" HEAD -- \
+            ':(glob).changeset/*.md' ':(exclude).changeset/README.md')
+          if [[ -z "$new_changesets" ]]; then
+            echo "::error::Add a changeset with pnpm exec changeset, or use pnpm exec changeset --empty if no version bump is needed."
+            exit 1
+          fi
+          pnpm exec changeset status --since "$BASE_COMMIT"
       - name: Format and lint
         run: pnpm format:check && pnpm lint
       - name: TypeScript
@@ -37,17 +51,68 @@ jobs:
     name: Benchmarks
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    outputs:
+      summary: ${{ steps.latency-budget.outputs.summary }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - name: Benchmark latency budget
+        id: latency-budget
         shell: bash
         run: |
           report="$RUNNER_TEMP/kundi-benchmarks.json"
+          summary="$RUNNER_TEMP/kundi-benchmark-summary.md"
           pnpm bench --reporter=json --outputFile.json="$report"
-          node benchmarks/check-latency-budget.mjs "$report" | tee -a "$GITHUB_STEP_SUMMARY"
+          budget_status=0
+          node benchmarks/check-latency-budget.mjs "$report" | tee "$summary" "$GITHUB_STEP_SUMMARY" || budget_status=$?
+          if [[ -s "$summary" ]]; then
+            {
+              echo 'summary<<BENCHMARK_SUMMARY'
+              cat "$summary"
+              echo 'BENCHMARK_SUMMARY'
+            } >> "$GITHUB_OUTPUT"
+          fi
+          exit "$budget_status"
+
+  benchmark-comment:
+    name: Benchmark comment
+    needs: benchmarks
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      pull-requests: write
+    concurrency: benchmark-comment-${{ github.event.pull_request.number }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish benchmark results on the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+          BENCHMARK_SUMMARY: ${{ needs.benchmarks.outputs.summary }}
+        run: |
+          repository="repos/$GITHUB_REPOSITORY"
+          current_head=$(gh api "$repository/pulls/$PULL_REQUEST_NUMBER" --jq '.head.sha')
+          if [[ "$current_head" != "$PULL_REQUEST_HEAD" ]]; then
+            exit 0
+          fi
+
+          marker='<!-- kundi-benchmark-results -->'
+          summary="${BENCHMARK_SUMMARY:-Benchmark results unavailable. See the Benchmarks job for details.}"
+          body=$(printf '%s\n%s\n' "$marker" "$summary")
+          comments="$repository/issues/$PULL_REQUEST_NUMBER/comments"
+          comment_id=$(gh api --paginate "$comments" --jq \
+            '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- kundi-benchmark-results -->"))) | .id')
+
+          if [[ -n "$comment_id" ]]; then
+            gh api --method PATCH "$repository/issues/comments/${comment_id%%$'\n'*}" -f body="$body" --jq .html_url
+          else
+            gh api --method POST "$comments" -f body="$body" --jq .html_url
+          fi
 
   checks:
     if: ${{ always() }}
