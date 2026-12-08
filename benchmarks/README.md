@@ -27,6 +27,7 @@ Use the results for the measured workloads, and add a focused case when a change
 ### Pull request latency budget
 
 The Benchmarks job publishes mean latency in its summary.
+For pull requests from a branch in this repository, CI posts the same table in one comment and updates it on each run.
 The required GitHub check fails if a workload has no result or exceeds its budget.
 
 | Workload                                         | Maximum mean latency |
