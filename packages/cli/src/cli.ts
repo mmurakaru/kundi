@@ -11,6 +11,8 @@ import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./
 import { providerName, providers } from "./providers/providers.ts";
 import { createToolRegistry, type ShellApproval } from "@kundi/tools";
 
+const MAXIMUM_MODEL_CALLS = 8;
+
 const configuration = z.looseObject({
   provider: providerName.optional(),
   models: z
@@ -123,7 +125,7 @@ async function runPrompt(
   const loopResult = await runTracedAgentLoop({
     prompt,
     signal,
-    maximumModelCalls: 8,
+    maximumModelCalls: MAXIMUM_MODEL_CALLS,
     model,
     tools,
     sessionLog: session.log,

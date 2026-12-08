@@ -5,6 +5,7 @@ import { stderr } from "node:process";
 
 const LOOPBACK_HOST = "127.0.0.1";
 const CALLBACK_PATH = "/auth/callback";
+const BROWSER_SIGN_IN_TIMEOUT_MILLISECONDS = 180_000;
 
 export async function browserSignIn<Result>(
   authorize: (redirectUri: string) => {
@@ -13,7 +14,10 @@ export async function browserSignIn<Result>(
   },
   signal: AbortSignal,
 ): Promise<Result> {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
+  const deadline = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BROWSER_SIGN_IN_TIMEOUT_MILLISECONDS),
+  ]);
   const server = createServer();
 
   deadline.throwIfAborted();

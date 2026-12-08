@@ -4,12 +4,18 @@ import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { openSignInBrowser } from "./browser-sign-in.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "../local-files.ts";
+import {
+  ACCESS_TOKEN_REFRESH_BUFFER_MILLISECONDS,
+  OAUTH_REQUEST_TIMEOUT_MILLISECONDS,
+} from "./oauth-timing.ts";
 
 const GROK_CLIENT_IDENTIFIER = "b1a00492-073a-47ea-816f-4c329264a828";
 const GROK_OAUTH_ISSUER = "https://auth.x.ai";
 export const GROK_DEVICE_AUTHORIZATION_ENDPOINT = `${GROK_OAUTH_ISSUER}/oauth2/device/code`;
 export const GROK_TOKEN_ENDPOINT = `${GROK_OAUTH_ISSUER}/oauth2/token`;
 const GROK_OAUTH_SCOPES = "openid profile email offline_access grok-cli:access api:access";
+const DEFAULT_DEVICE_POLL_INTERVAL_SECONDS = 5;
+const DEVICE_POLL_SLOWDOWN_MILLISECONDS = 5_000;
 const nonempty = z.string().min(1);
 const MAXIMUM_TIMER_DELAY = 2_147_483_647;
 const lifetime = z
@@ -55,7 +61,7 @@ async function postOAuthForm(endpoint: string, form: Record<string, string>, sig
     headers: { Accept: "application/json" },
     body: new URLSearchParams({ client_id: GROK_CLIENT_IDENTIFIER, ...form }),
     redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(OAUTH_REQUEST_TIMEOUT_MILLISECONDS)]),
   });
 }
 
@@ -104,7 +110,7 @@ async function pollDeviceAuthorization(
     signal,
     AbortSignal.timeout(Math.ceil(device.expires_in * 1000)),
   ]);
-  let interval = Math.ceil((device.interval ?? 5) * 1000);
+  let interval = Math.ceil((device.interval ?? DEFAULT_DEVICE_POLL_INTERVAL_SECONDS) * 1000);
 
   try {
     while (!deadline.aborted) {
@@ -139,7 +145,10 @@ async function pollDeviceAuthorization(
       if (failure.success && code === "slow_down") {
         interval = Math.min(
           MAXIMUM_TIMER_DELAY,
-          Math.max(interval + 5000, Math.ceil((failure.data.interval ?? 0) * 1000)),
+          Math.max(
+            interval + DEVICE_POLL_SLOWDOWN_MILLISECONDS,
+            Math.ceil((failure.data.interval ?? 0) * 1000),
+          ),
         );
         continue;
       }
@@ -203,7 +212,8 @@ export async function xaiAccessToken(signal: AbortSignal): Promise<string | unde
 
   if (!saved) return undefined;
 
-  if (saved.expiresAt > Date.now() + 60_000) return saved.accessToken;
+  if (saved.expiresAt > Date.now() + ACCESS_TOKEN_REFRESH_BUFFER_MILLISECONDS)
+    return saved.accessToken;
 
   return withLocalLock(xaiCredentialDirectory(), async () => {
     signal.throwIfAborted();
@@ -211,7 +221,8 @@ export async function xaiAccessToken(signal: AbortSignal): Promise<string | unde
 
     if (!session) return undefined;
 
-    if (session.expiresAt > Date.now() + 60_000) return session.accessToken;
+    if (session.expiresAt > Date.now() + ACCESS_TOKEN_REFRESH_BUFFER_MILLISECONDS)
+      return session.accessToken;
 
     const response = await postOAuthForm(
       GROK_TOKEN_ENDPOINT,
