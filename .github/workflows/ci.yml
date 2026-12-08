@@ -19,7 +19,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - name: Require a Changeset
-        if: github.event_name == 'pull_request'
+        if: >-
+          github.event_name == 'pull_request' &&
+          (github.event.pull_request.head.ref != 'changeset-release/main' ||
+          github.event.pull_request.head.repo.full_name != github.repository ||
+          github.event.pull_request.user.login != 'github-actions[bot]')
         shell: bash
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha }}
