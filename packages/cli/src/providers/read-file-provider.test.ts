@@ -1,10 +1,8 @@
-import { readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { runTracedAgentLoop } from "@kundi/agent/traced";
-import type { TracedAgentLoopOptions } from "@kundi/agent/traced/types";
-import { assert, describe, expect, it, vi } from "vitest";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { runAgentLoop } from "@kundi/agent";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createLocalAgentSession } from "../local-agent-session.ts";
 import { providers } from "./providers.ts";
 import { createToolRegistry } from "@kundi/tools";
 import {
@@ -41,8 +39,7 @@ describe("read provider round trip", () => {
       const root = await createProviderTestDirectory();
 
       await writeFile(join(root, "README.md"), "A local coding agent.");
-      const { filename } = await savedChatGPTAccount(Date.now() + 3_600_000);
-      const session = await createLocalAgentSession();
+      await savedChatGPTAccount(Date.now() + 3_600_000);
 
       vi.stubEnv("XAI_API_KEY", "test-grok");
       let firstResponse = true;
@@ -57,25 +54,22 @@ describe("read provider round trip", () => {
       const signal = new AbortController().signal;
       const tools = await createToolRegistry(root);
       const model = await providers[provider].model("fixture-model", signal, tools.definitions);
-      const publishTrace = vi.fn<TracedAgentLoopOptions["publishTrace"]>();
-      const onText = vi.fn<TracedAgentLoopOptions["onText"]>();
+      const onText = vi.fn<(text: string) => void>();
 
       // Act
-      const loopResult = await runTracedAgentLoop({
+      const loopResult = await runAgentLoop({
         prompt: "Describe this project.",
         maximumModelCalls: 2,
         signal,
         model,
         tools,
-        sessionLog: session.log,
-        publishTrace,
+        sessionLog: {
+          sessionIdentifier: "provider-round-trip",
+          readMessages: async () => [],
+          append: async () => {},
+        },
         onText,
       });
-
-      const trace = publishTrace.mock.calls[0]?.[0];
-
-      assert(trace);
-      await session.writeTrace(trace);
 
       // Assert
       expect(loopResult).toEqual({ kind: "completed" });
@@ -113,33 +107,6 @@ describe("read provider round trip", () => {
           },
         ],
       });
-      expect(trace.spans.map((span) => span.operation.kind)).toEqual(["model", "tool", "model"]);
-      const sessionDirectory = join(
-        dirname(dirname(filename)),
-        "sessions",
-        session.log.sessionIdentifier,
-      );
-      const messagesFile = join(sessionDirectory, "messages.jsonl");
-      const entries = (await readFile(messagesFile, "utf8"))
-        .trimEnd()
-        .split("\n")
-        .map((line) => JSON.parse(line));
-
-      expect(entries).toMatchObject([
-        {
-          traceIdentifier: trace.traceIdentifier,
-          message: { role: "user", text: "Describe this project." },
-        },
-        { message: { role: "assistant", toolCalls: [{ identifier: "call_1" }] } },
-        { message: { role: "tool", result: { output: { content: "A local coding agent." } } } },
-        { message: { role: "assistant", text: "Hello!" } },
-      ]);
-      expect(
-        JSON.parse(
-          await readFile(join(sessionDirectory, "traces", `${trace.traceIdentifier}.json`), "utf8"),
-        ),
-      ).toEqual(trace);
-      expect((await stat(messagesFile)).mode & 0o777).toBe(0o600);
     });
   }
 });

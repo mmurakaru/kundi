@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/traced/types";
-import { kundiDirectory, writeLocalFile } from "./local-files.ts";
+import {
+  kundiDirectory,
+  OWNER_ONLY_DIRECTORY_MODE,
+  OWNER_ONLY_FILE_MODE,
+  writeLocalFile,
+} from "./local-files.ts";
+
+const TRACE_SCHEMA_VERSION = 1;
 
 export async function createLocalAgentSession() {
   const sessionIdentifier = randomUUID();
@@ -13,8 +20,8 @@ export async function createLocalAgentSession() {
     ReturnType<TracedAgentLoopOptions["sessionLog"]["readMessages"]>
   >[number][] = [];
 
-  await mkdir(sessionsDirectory, { recursive: true, mode: 0o700 });
-  await mkdir(directory, { mode: 0o700 });
+  await mkdir(sessionsDirectory, { recursive: true, mode: OWNER_ONLY_DIRECTORY_MODE });
+  await mkdir(directory, { mode: OWNER_ONLY_DIRECTORY_MODE });
 
   const log: TracedAgentLoopOptions["sessionLog"] = {
     sessionIdentifier,
@@ -24,7 +31,7 @@ export async function createLocalAgentSession() {
     async append(event) {
       if (event.kind !== "message_added") return;
 
-      await appendFile(filename, `${JSON.stringify(event)}\n`, { mode: 0o600 });
+      await appendFile(filename, `${JSON.stringify(event)}\n`, { mode: OWNER_ONLY_FILE_MODE });
       messages.push(event.message);
     },
   };
@@ -34,7 +41,7 @@ export async function createLocalAgentSession() {
     writeTrace(trace: AgentTraceRecord): Promise<void> {
       return writeLocalFile(
         join(directory, "traces", `${trace.traceIdentifier}.json`),
-        JSON.stringify(trace),
+        JSON.stringify({ ...trace, schemaVersion: TRACE_SCHEMA_VERSION }),
       );
     },
   };
