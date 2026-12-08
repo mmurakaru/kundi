@@ -78,12 +78,21 @@ describe("CLI configuration", () => {
 
     // Act
     const help = await invoke(["--help"]);
+    const configHelp = await invoke(["config", "--help"]);
+    const setHelp = await invoke(["config", "set", "--help"]);
     const selected = await invoke(["config", "set", "provider", "xai"]);
 
     // Assert
-    expect(help.stdout).toContain("kundi config set provider <openai|xai>");
-    expect(help.stdout).toContain("--provider");
+    expect(help.stdout).toContain("config  Manage configuration");
+    expect(help.stdout).not.toContain("kundi config set provider <openai|xai>");
+    expect(help.stdout).toContain("Common commands:\n");
+    expect(help.stdout).toContain("Options:\n");
+    expect(help.stdout).toContain("--provider PROVIDER");
     expect(help.stderr).toBe("");
+    expect(configHelp.stdout).toContain("Commands:\n  set  Set a configuration value");
+    expect(configHelp.stdout).toContain("help for config");
+    expect(setHelp.stdout).toContain("kundi config set provider <openai|xai>");
+    expect(setHelp.stdout).toContain("help for set");
     expect(selected.stdout).toBe("xai\n");
     expect(JSON.parse(await readFile(configFile, "utf8"))).toEqual({
       provider: "xai",
