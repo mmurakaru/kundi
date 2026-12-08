@@ -26,8 +26,8 @@ Use the results for the measured workloads, and add a focused case when a change
 
 ### Pull request latency budget
 
-The required GitHub check runs the benchmarks and publishes mean latency in the job summary.
-Each workload must have a result and meet its budget on the GitHub runner.
+The Benchmarks job publishes mean latency in its summary.
+The required GitHub check fails if a workload has no result or exceeds its budget.
 
 | Workload                                         | Maximum mean latency |
 | ------------------------------------------------ | -------------------: |
