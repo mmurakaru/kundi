@@ -24,24 +24,25 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
 
   onEvent?.({ kind: "run_started", startedAt: Date.now() });
 
-  let loopResult: AgentLoopResult = {
-    kind: "failed",
-    message: "Agent loop could not finish",
+  const emitRunFinished = (result: AgentLoopResult) => {
+    onEvent?.({ kind: "run_finished", finishedAt: Date.now(), result });
   };
+
+  let loopResult: AgentLoopResult;
 
   try {
     loopResult = await executeAgentLoop(options);
-
-    return loopResult;
   } catch (error) {
-    loopResult = {
+    emitRunFinished({
       kind: "failed",
       message: error instanceof Error ? error.message : String(error),
-    };
+    });
     throw error;
-  } finally {
-    onEvent?.({ kind: "run_finished", finishedAt: Date.now(), result: loopResult });
   }
+
+  emitRunFinished(loopResult);
+
+  return loopResult;
 }
 
 async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
