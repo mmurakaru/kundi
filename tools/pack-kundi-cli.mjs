@@ -1,0 +1,61 @@
+import { execFileSync } from "node:child_process";
+import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { rolldown } from "rolldown";
+import workspaceManifest from "../package.json" with { type: "json" };
+import cliManifest from "../packages/cli/package.json" with { type: "json" };
+
+const CLI_EXECUTABLE_MODE = 0o755;
+
+const destination = resolve(process.argv[2] ?? "dist/npm");
+const packageDirectory = await mkdtemp(join(tmpdir(), "kundi-npm-"));
+const executable = join(packageDirectory, "kundi.mjs");
+const dependencies = Object.fromEntries(
+  Object.entries(cliManifest.dependencies).filter(
+    ([, version]) => !version.startsWith("workspace:"),
+  ),
+);
+
+try {
+  const bundle = await rolldown({
+    input: resolve(import.meta.dirname, "../packages/cli/src/cli.ts"),
+    platform: "node",
+    transform: { target: "node26" },
+    external: Object.keys(dependencies),
+  });
+
+  try {
+    await bundle.write({ file: executable, format: "esm" });
+  } finally {
+    await bundle.close();
+  }
+  await chmod(executable, CLI_EXECUTABLE_MODE);
+  await copyFile(new URL("../README.md", import.meta.url), join(packageDirectory, "README.md"));
+
+  const packageManifest = {
+    name: "@90percent/kundi",
+    version: cliManifest.version,
+    description: "A lean coding agent.",
+    repository: {
+      type: "git",
+      url: "git+https://github.com/mmurakaru/kundi.git",
+      directory: "packages/cli",
+    },
+    bin: { kundi: "./kundi.mjs" },
+    engines: workspaceManifest.engines,
+    dependencies,
+  };
+
+  await writeFile(
+    join(packageDirectory, "package.json"),
+    `${JSON.stringify(packageManifest, null, 2)}\n`,
+  );
+  await mkdir(destination, { recursive: true });
+  execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", destination], {
+    cwd: packageDirectory,
+    stdio: "inherit",
+  });
+} finally {
+  await rm(packageDirectory, { recursive: true, force: true });
+}

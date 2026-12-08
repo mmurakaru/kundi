@@ -1,0 +1,73 @@
+name: npm release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested tarball to npm using trusted publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: Pack and test the CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm pack:cli
+      - name: Test the installed tarball outside the workspace
+        shell: bash
+        run: |
+          tarball=("$PWD"/dist/npm/*.tgz)
+          test "${#tarball[@]}" -eq 1
+          smoke_directory=$(mktemp -d)
+          cd "$smoke_directory"
+          npm install "${tarball[0]}" --ignore-scripts --no-audit --no-fund --no-save
+          ./node_modules/.bin/kundi --help
+          ./node_modules/.bin/kundi config set --help
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kundi-npm-tarball
+          path: dist/npm/*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish to npm
+    needs: pack
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    concurrency: npm-publish
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kundi-npm-tarball
+          path: dist/npm
+      - name: Publish the tested tarball
+        shell: bash
+        run: |
+          tarball=(./dist/npm/*.tgz)
+          test "${#tarball[@]}" -eq 1
+          version=$(tar -xOf "${tarball[0]}" package/package.json | jq -er .version)
+          dist_tag=latest
+          if [[ "$version" == *-* ]]; then
+            dist_tag=beta
+          fi
+          npm publish "${tarball[0]}" --access public --tag "$dist_tag" --ignore-scripts
