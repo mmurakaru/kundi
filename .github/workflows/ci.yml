@@ -15,8 +15,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
+      - name: Require a Changeset
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha }}
+        run: |
+          new_changesets=$(git diff --no-renames --name-only --diff-filter=A "$BASE_COMMIT" HEAD -- \
+            ':(glob).changeset/*.md' ':(exclude).changeset/README.md')
+          if [[ -z "$new_changesets" ]]; then
+            echo "::error::Add a changeset with pnpm exec changeset, or use pnpm exec changeset --empty if no version bump is needed."
+            exit 1
+          fi
+          pnpm exec changeset status --since "$BASE_COMMIT"
       - name: Format and lint
         run: pnpm format:check && pnpm lint
       - name: TypeScript
