@@ -1,6 +1,9 @@
-import { OPENAI_RESOURCE } from "../src/openai-oauth.ts";
-import { XAI_RESOURCE } from "../src/providers.ts";
-import { GROK_DEVICE_AUTHORIZATION_ENDPOINT, GROK_TOKEN_ENDPOINT } from "../src/xai-sign-in.ts";
+import { OPENAI_RESOURCE } from "../src/providers/openai-oauth.ts";
+import { XAI_RESOURCE } from "../src/providers/providers.ts";
+import {
+  GROK_DEVICE_AUTHORIZATION_ENDPOINT,
+  GROK_TOKEN_ENDPOINT,
+} from "../src/providers/xai-sign-in.ts";
 
 function providerResponseStream(provider: "openai" | "xai"): Response {
   const events = [

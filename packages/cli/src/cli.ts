@@ -8,7 +8,7 @@ import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/trac
 import { z } from "zod";
 import { createLocalAgentSession } from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
-import { providerName, providers } from "./providers.ts";
+import { providerName, providers } from "./providers/providers.ts";
 import { createToolRegistry, type ShellApproval } from "@kundi/tools";
 
 const configuration = z.looseObject({

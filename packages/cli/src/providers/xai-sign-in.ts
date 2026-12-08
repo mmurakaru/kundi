@@ -3,7 +3,7 @@ import { stderr } from "node:process";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { openSignInBrowser } from "./browser-sign-in.ts";
-import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
+import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "../local-files.ts";
 
 const GROK_CLIENT_IDENTIFIER = "b1a00492-073a-47ea-816f-4c329264a828";
 const GROK_OAUTH_ISSUER = "https://auth.x.ai";

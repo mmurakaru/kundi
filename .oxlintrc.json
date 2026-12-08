@@ -18,7 +18,7 @@
   "ignorePatterns": ["tools/oxlint/type-evidence/**", "tools/oxlint/statement-padding/**"],
   "overrides": [
     {
-      "files": ["packages/agent/src/agent-loop.ts", "packages/cli/src/xai-sign-in.ts"],
+      "files": ["packages/agent/src/agent-loop.ts", "packages/cli/src/providers/xai-sign-in.ts"],
       "rules": { "eslint/no-await-in-loop": "off" }
     }
   ],

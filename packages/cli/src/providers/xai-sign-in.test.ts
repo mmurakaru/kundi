@@ -5,8 +5,8 @@ import {
   createProviderTestDirectory,
   interceptRequests,
   responsesStream,
-} from "../test/provider-test-fixtures.ts";
-import { writeLocalFile } from "./local-files.ts";
+} from "../../test/provider-test-fixtures.ts";
+import { writeLocalFile } from "../local-files.ts";
 import { providers } from "./providers.ts";
 import { signInWithXai, xaiAccessToken } from "./xai-sign-in.ts";
 

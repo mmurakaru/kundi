@@ -4,7 +4,7 @@ import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { TracedAgentLoopOptions } from "@kundi/agent/traced/types";
 import { assert, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { createLocalAgentSession } from "./local-agent-session.ts";
+import { createLocalAgentSession } from "../local-agent-session.ts";
 import { providers } from "./providers.ts";
 import { createToolRegistry } from "@kundi/tools";
 import {
@@ -13,7 +13,7 @@ import {
   providerEventStream,
   responsesStream,
   savedChatGPTAccount,
-} from "../test/provider-test-fixtures.ts";
+} from "../../test/provider-test-fixtures.ts";
 
 const REASONING_ITEM = {
   type: "reasoning",

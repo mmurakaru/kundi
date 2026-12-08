@@ -7,7 +7,7 @@ import {
   interceptRequests,
   responsesStream,
   savedChatGPTAccount,
-} from "../test/provider-test-fixtures.ts";
+} from "../../test/provider-test-fixtures.ts";
 
 const signal = new AbortController().signal;
 
