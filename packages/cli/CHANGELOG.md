@@ -1,5 +1,11 @@
 # @kundi/cli
 
+## 0.1.0-beta.2
+
+### Patch Changes
+
+- Require Node.js 26 or newer to run Kundi.
+
 ## 0.1.0-beta.1
 
 ### Patch Changes

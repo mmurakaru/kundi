@@ -1,6 +1,6 @@
 {
   "name": "@kundi/cli",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "private": true,
   "bin": {
     "kundi": "./src/cli.ts"
@@ -12,7 +12,7 @@
   "dependencies": {
     "@kundi/agent": "workspace:*",
     "@kundi/tools": "workspace:*",
-    "jose": "6.3.0",
+    "jose": "6.3.1",
     "openai": "7.71.0",
     "proper-lockfile": "4.1.2",
     "zod": "4.6.7"
