@@ -4,6 +4,9 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import lockfile from "proper-lockfile";
 
+export const OWNER_ONLY_FILE_MODE = 0o600;
+export const OWNER_ONLY_DIRECTORY_MODE = 0o700;
+
 export function kundiDirectory(directory: "config" | "state"): string {
   const configured =
     directory === "config" ? process.env["XDG_CONFIG_HOME"] : process.env["XDG_STATE_HOME"];
@@ -26,8 +29,9 @@ export async function readLocalFile(filename: string): Promise<string | undefine
 export async function writeLocalFile(filename: string, content: string): Promise<void> {
   const temporary = `${filename}.${randomUUID()}.tmp`;
 
-  await mkdir(dirname(filename), { recursive: true, mode: 0o700 });
-  const file = await open(temporary, "wx", 0o600);
+  await mkdir(dirname(filename), { recursive: true, mode: OWNER_ONLY_DIRECTORY_MODE });
+
+  const file = await open(temporary, "wx", OWNER_ONLY_FILE_MODE);
 
   try {
     try {
@@ -46,7 +50,8 @@ export async function withLocalLock<Result>(
   directory: string,
   work: () => Promise<Result>,
 ): Promise<Result> {
-  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await mkdir(directory, { recursive: true, mode: OWNER_ONLY_DIRECTORY_MODE });
+
   const release = await lockfile.lock(directory, {
     retries: { retries: 12, factor: 1.5, minTimeout: 100, maxTimeout: 1000 },
   });

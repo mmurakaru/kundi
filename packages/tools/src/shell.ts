@@ -8,6 +8,7 @@ import { defineTool } from "./tool-definition.ts";
 
 const MAXIMUM_OUTPUT_BYTES = 16 * 1024;
 const SHELL_TIMEOUT_MILLISECONDS = 120_000;
+const MAXIMUM_COMMAND_LENGTH = 4096;
 
 export type ShellApproval = (
   request: { readonly command: string; readonly directory: string },
@@ -112,7 +113,7 @@ export function createShellTool(root: string, approve: ShellApproval) {
     "shell",
     "Run one foreground command in the workspace after the user approves the exact command.",
     z.strictObject({
-      command: z.string().trim().min(1).max(4096),
+      command: z.string().trim().min(1).max(MAXIMUM_COMMAND_LENGTH),
       path: z.string().min(1).optional(),
     }),
     async ({ command, path }, signal) => {

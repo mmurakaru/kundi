@@ -7,7 +7,7 @@ import {
   requestOpenAITokens,
   validateOpenAIIdentity,
 } from "./openai-oauth.ts";
-import { interceptRequests } from "../test/provider-test-fixtures.ts";
+import { interceptRequests } from "../../test/provider-test-fixtures.ts";
 
 const REDIRECT_URI = "http://127.0.0.1:1455/auth/callback";
 const HOST_IDENTIFIER = "urn:uuid:bbbaeeba-7900-4873-8256-b6ac022eca49";

@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 import { dirname, join } from "node:path";
-import { stdin, stderr, stdout } from "node:process";
+import { stderr, stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/traced/types";
+import { createToolRegistry, type ShellApproval } from "@kundi/tools";
 import { z } from "zod";
+import { CONFIG_HELP_TEXT, CONFIG_SET_HELP_TEXT, HELP_TEXT, SET_PROVIDER_USAGE } from "./help.ts";
 import { createLocalAgentSession } from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
-import { providerName, providers } from "./providers.ts";
-import { createToolRegistry, type ShellApproval } from "@kundi/tools";
+import { providerName, providers } from "./providers/providers.ts";
+
+const MAXIMUM_MODEL_CALLS = 8;
 
 const configuration = z.looseObject({
   provider: providerName.optional(),
@@ -18,21 +21,6 @@ const configuration = z.looseObject({
     .optional(),
 });
 const configurationFile = join(kundiDirectory("config"), "config.json");
-const SET_PROVIDER_USAGE = "kundi config set provider <openai|xai>";
-const HELP_TEXT = `Usage
-  kundi [--provider <openai|xai>] [--model <model>] "prompt"
-  kundi login [openai|xai]
-  ${SET_PROVIDER_USAGE}
-
-Commands
-  login                Sign in and set the default provider
-  config set provider  Set the default provider
-
-Options
-  -h, --help           Show this help
-  --provider           Choose a provider for one prompt
-  --model              Choose a model for one prompt
-`;
 
 async function readConfiguration(): Promise<z.infer<typeof configuration>> {
   const saved = await readLocalFile(configurationFile);
@@ -54,10 +42,26 @@ async function saveDefaultProvider(
 
 async function configureProvider(
   arguments_: readonly string[],
-  options: { readonly provider?: string | undefined; readonly model?: string | undefined },
+  options: {
+    readonly help?: boolean | undefined;
+    readonly provider?: string | undefined;
+    readonly model?: string | undefined;
+  },
   signal: AbortSignal,
 ): Promise<void> {
   const [operation, key, value, ...unexpected] = arguments_;
+
+  if (
+    options.help ||
+    (options.provider === undefined &&
+      options.model === undefined &&
+      (operation === undefined || (operation === "set" && key === undefined)))
+  ) {
+    stdout.write(operation === "set" ? CONFIG_SET_HELP_TEXT : CONFIG_HELP_TEXT);
+
+    return;
+  }
+
   const selected = providerName.safeParse(value);
 
   if (
@@ -123,7 +127,7 @@ async function runPrompt(
   const loopResult = await runTracedAgentLoop({
     prompt,
     signal,
-    maximumModelCalls: 8,
+    maximumModelCalls: MAXIMUM_MODEL_CALLS,
     model,
     tools,
     sessionLog: session.log,
@@ -163,16 +167,16 @@ async function main(signal: AbortSignal): Promise<void> {
     allowPositionals: true,
   });
 
-  if (values.help || positionals.length === 0) {
-    stdout.write(HELP_TEXT);
-
-    return;
-  }
-
   const [command, ...arguments_] = positionals;
 
   if (command === "config") {
     await configureProvider(arguments_, values, signal);
+
+    return;
+  }
+
+  if (values.help || positionals.length === 0) {
+    stdout.write(HELP_TEXT);
 
     return;
   }

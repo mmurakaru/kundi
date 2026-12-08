@@ -10,10 +10,19 @@ export async function runTracedAgentLoop(
   const spans: AgentOperationRecord[] = [];
   let startedAt = Date.now();
   let finishedAt: number | undefined;
-  let loopResult: AgentLoopResult = {
-    kind: "failed",
-    message: "Agent loop could not finish",
+
+  const finishTrace = (result: AgentLoopResult) => {
+    publishTrace({
+      traceIdentifier,
+      sessionIdentifier: sessionLog.sessionIdentifier,
+      startedAt,
+      finishedAt: finishedAt ?? Date.now(),
+      result,
+      spans,
+    });
   };
+
+  let loopResult: AgentLoopResult;
 
   try {
     await sessionLog.append({ kind: "trace_started", traceIdentifier });
@@ -43,22 +52,15 @@ export async function runTracedAgentLoop(
       traceIdentifier,
       result: loopResult,
     });
-
-    return loopResult;
   } catch (error) {
-    loopResult = {
+    finishTrace({
       kind: "failed",
       message: error instanceof Error ? error.message : String(error),
-    };
-    throw error;
-  } finally {
-    publishTrace({
-      traceIdentifier,
-      sessionIdentifier: sessionLog.sessionIdentifier,
-      startedAt,
-      finishedAt: finishedAt ?? Date.now(),
-      result: loopResult,
-      spans,
     });
+    throw error;
   }
+
+  finishTrace(loopResult);
+
+  return loopResult;
 }

@@ -26,7 +26,10 @@ Set the default provider.
 pnpm kundi config set provider xai
 ```
 
-Show commands and options with `pnpm kundi --help`.
+> [!NOTE]
+> Use `--model <model>` to select a specific model for a prompt.
+>
+> Show commands and options with `pnpm kundi --help`.
 
 ## Tools
 

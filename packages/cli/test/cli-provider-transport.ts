@@ -1,6 +1,9 @@
-import { OPENAI_RESOURCE } from "../src/openai-oauth.ts";
-import { XAI_RESOURCE } from "../src/providers.ts";
-import { GROK_DEVICE_AUTHORIZATION_ENDPOINT, GROK_TOKEN_ENDPOINT } from "../src/xai-sign-in.ts";
+import { OPENAI_RESOURCE } from "../src/providers/openai-oauth.ts";
+import { XAI_RESOURCE } from "../src/providers/providers.ts";
+import {
+  GROK_DEVICE_AUTHORIZATION_ENDPOINT,
+  GROK_TOKEN_ENDPOINT,
+} from "../src/providers/xai-sign-in.ts";
 
 function providerResponseStream(provider: "openai" | "xai"): Response {
   const events = [
@@ -36,7 +39,7 @@ globalThis.fetch = async (target, options) => {
         expires_in: 3600,
       });
     case `${OPENAI_RESOURCE}/models`:
-      return Response.json({ models: [{ slug: "fixture-model", visibility: "list" }] });
+      return Response.json({ models: [{ slug: "gpt-6.2-sol", visibility: "list" }] });
     case `${OPENAI_RESOURCE}/responses`:
       return providerResponseStream("openai");
     case `${XAI_RESOURCE}/responses`:

@@ -7,6 +7,9 @@ import { readWorkspaceText, resolveWorkspacePath, workspacePath } from "./paths.
 import { defineTool } from "./tool-definition.ts";
 
 const MAXIMUM_WRITE_BYTES = 1024 * 1024;
+const TEMPORARY_FILE_MODE = 0o600;
+const FILE_PERMISSION_MASK = 0o777;
+const DEFAULT_NEW_FILE_MODE = 0o666;
 
 function isMissingFile(error: Error): boolean {
   return "code" in error && error.code === "ENOENT";
@@ -56,13 +59,15 @@ async function writeWorkspaceText(
   signal.throwIfAborted();
   const parent = dirname(target);
   const temporary = join(parent, `.kundi-write-${randomUUID()}`);
-  const file = await open(temporary, "wx", 0o600);
+  const file = await open(temporary, "wx", TEMPORARY_FILE_MODE);
 
   try {
     try {
       await file.writeFile(content, { signal });
 
-      await file.chmod(previous ? previous.mode & 0o777 : 0o666 & ~process.umask());
+      await file.chmod(
+        previous ? previous.mode & FILE_PERMISSION_MASK : DEFAULT_NEW_FILE_MODE & ~process.umask(),
+      );
     } finally {
       await file.close();
     }

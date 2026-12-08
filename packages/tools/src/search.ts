@@ -9,6 +9,7 @@ const MAXIMUM_GLOB_FILES = 20_000;
 const MAXIMUM_SEARCH_BYTES = 16 * 1024 * 1024;
 const MAXIMUM_SEARCH_FILE_BYTES = 256 * 1024;
 const MAXIMUM_LINE_LENGTH = 512;
+const MAXIMUM_SEARCH_PATTERN_LENGTH = 1024;
 const SKIPPED_DIRECTORIES = new Set([".git", "node_modules"]);
 
 async function* workspaceFiles(directory: string, signal: AbortSignal): AsyncGenerator<string> {
@@ -30,7 +31,7 @@ export function createGlobTool(root: string) {
   return defineTool(
     "glob",
     "Find workspace file paths matching a relative glob pattern, such as '**/*.test.ts'.",
-    z.strictObject({ pattern: z.string().min(1).max(1024) }),
+    z.strictObject({ pattern: z.string().min(1).max(MAXIMUM_SEARCH_PATTERN_LENGTH) }),
     async ({ pattern }, signal) => {
       if (isAbsolute(pattern) || pattern.split("/").includes("..")) {
         throw new Error("glob requires a workspace-relative pattern.");
@@ -60,7 +61,10 @@ export function createGrepTool(root: string) {
   return defineTool(
     "grep",
     "Search UTF-8 files for a literal substring and return matching paths and line numbers. Optionally select a workspace file or directory.",
-    z.strictObject({ pattern: z.string().min(1).max(1024), path: z.string().min(1).optional() }),
+    z.strictObject({
+      pattern: z.string().min(1).max(MAXIMUM_SEARCH_PATTERN_LENGTH),
+      path: z.string().min(1).optional(),
+    }),
     async ({ pattern, path }, signal) => {
       const searchPath = await resolveWorkspacePath(root, path ?? ".");
       const matches: { path: string; line: number; text: string }[] = [];

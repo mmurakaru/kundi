@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
+import { OAUTH_REQUEST_TIMEOUT_MILLISECONDS } from "./oauth-timing.ts";
 
 export const OPENAI_RESOURCE = "https://api.openai.com/v1";
 
@@ -84,7 +85,7 @@ export async function requestOpenAITokens(
   const response = await fetch(TOKEN_ENDPOINT, {
     method: "POST",
     body: grant,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(OAUTH_REQUEST_TIMEOUT_MILLISECONDS)]),
     redirect: "error",
   });
 

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "bench": "vitest bench --run --reporter=default --experimental.viteModuleRunner=false",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "format": "oxlint -A all -D statement-padding/blank-lines --fix && oxfmt",
     "format:check": "oxlint -A all -D statement-padding/blank-lines && oxfmt --check",

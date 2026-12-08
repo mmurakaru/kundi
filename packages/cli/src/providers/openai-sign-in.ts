@@ -4,7 +4,8 @@ import { stdin, stderr } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { z } from "zod";
 import { browserSignIn } from "./browser-sign-in.ts";
-import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
+import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "../local-files.ts";
+import { ACCESS_TOKEN_REFRESH_BUFFER_MILLISECONDS } from "./oauth-timing.ts";
 import {
   openAIClientIdentifier,
   openAICredentials,
@@ -228,7 +229,10 @@ export async function openAIAccessToken(signal: AbortSignal): Promise<string> {
 
     if (!accounts || !active) throw new Error("Run kundi login openai to connect ChatGPT.");
 
-    if (!active.pendingRefresh && active.expiresAt > Date.now() + 60_000) {
+    if (
+      !active.pendingRefresh &&
+      active.expiresAt > Date.now() + ACCESS_TOKEN_REFRESH_BUFFER_MILLISECONDS
+    ) {
       return active.credentials.access_token;
     }
 
