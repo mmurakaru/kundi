@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { stderr, stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
+import type { AgentLoopResult } from "@kundi/agent";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/traced/types";
 import { createToolRegistry, type ShellApproval } from "@kundi/tools";
@@ -10,9 +11,16 @@ import { z } from "zod";
 import { CONFIG_HELP_TEXT, CONFIG_SET_HELP_TEXT, HELP_TEXT, SET_PROVIDER_USAGE } from "./help.ts";
 import { createLocalAgentSession } from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
+import { runMockTranscript } from "./mock.ts";
 import { providerName, providers } from "./providers/providers.ts";
 
 const MAXIMUM_MODEL_CALLS = 8;
+
+type CommandOptions = {
+  readonly help?: boolean | undefined;
+  readonly provider?: string | undefined;
+  readonly model?: string | undefined;
+};
 
 const configuration = z.looseObject({
   provider: providerName.optional(),
@@ -42,11 +50,7 @@ async function saveDefaultProvider(
 
 async function configureProvider(
   arguments_: readonly string[],
-  options: {
-    readonly help?: boolean | undefined;
-    readonly provider?: string | undefined;
-    readonly model?: string | undefined;
-  },
+  options: CommandOptions,
   signal: AbortSignal,
 ): Promise<void> {
   const [operation, key, value, ...unexpected] = arguments_;
@@ -144,6 +148,10 @@ async function runPrompt(
     if (trace) await session.writeTrace(trace);
   });
 
+  throwIfAgentRunStopped(loopResult, signal);
+}
+
+function throwIfAgentRunStopped(loopResult: AgentLoopResult, signal: AbortSignal): void {
   if (loopResult.kind === "failed") throw new Error(loopResult.message);
 
   if (loopResult.kind === "limit_reached") {
@@ -157,17 +165,51 @@ async function runPrompt(
   if (loopResult.kind === "cancelled") signal.throwIfAborted();
 }
 
+async function runMockCommand(
+  positionals: readonly string[],
+  options: CommandOptions,
+  signal: AbortSignal,
+): Promise<void> {
+  if (options.help) {
+    stdout.write(HELP_TEXT);
+
+    return;
+  }
+
+  const [prompt, ...extra] = positionals;
+
+  if (options.provider !== undefined || options.model !== undefined) {
+    throw new Error("Use --mock-model without --provider or --model.");
+  }
+
+  if (prompt === undefined || extra.length > 0) {
+    throw new Error('Pass one quoted prompt to --mock-model, such as "read package.json".');
+  }
+
+  const { transcript, result } = await runMockTranscript(prompt, signal);
+
+  stdout.write(stdout.isTTY ? escapeTerminalControls(transcript) : transcript);
+  throwIfAgentRunStopped(result, signal);
+}
+
 async function main(signal: AbortSignal): Promise<void> {
   const { values, positionals } = parseArgs({
     options: {
       help: { type: "boolean", short: "h" },
       model: { type: "string" },
+      "mock-model": { type: "boolean" },
       provider: { type: "string" },
     },
     allowPositionals: true,
   });
 
   const [command, ...arguments_] = positionals;
+
+  if (values["mock-model"]) {
+    await runMockCommand(positionals, values, signal);
+
+    return;
+  }
 
   if (command === "config") {
     await configureProvider(arguments_, values, signal);
@@ -181,6 +223,15 @@ async function main(signal: AbortSignal): Promise<void> {
     return;
   }
 
+  await runProviderCommand(command, arguments_, values, signal);
+}
+
+async function runProviderCommand(
+  command: string | undefined,
+  arguments_: readonly string[],
+  values: CommandOptions,
+  signal: AbortSignal,
+): Promise<void> {
   const [selectedProvider, ...extra] = arguments_;
   const saved = await readConfiguration();
   const selected = values.provider ?? (command === "login" ? selectedProvider : undefined);

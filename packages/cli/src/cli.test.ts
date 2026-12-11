@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -13,6 +13,69 @@ const executeFile = promisify(execFile);
 const CLI_ENTRY = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const CLI_TRANSPORT = fileURLToPath(new URL("../test/cli-provider-transport.ts", import.meta.url));
 const PROMPT = "List all available agent tools";
+
+describe("CLI mock run", () => {
+  it("reads a workspace file and prints the tool round trip without provider access or session files", async () => {
+    const directory = await createProviderTestDirectory();
+    const configHome = join(directory, "config");
+    const configDirectory = join(configHome, "kundi");
+    const stateHome = join(directory, "state");
+
+    await mkdir(configDirectory, { recursive: true });
+    await writeFile(join(configDirectory, "config.json"), "invalid JSON");
+    await mkdir(stateHome);
+    await writeFile(join(directory, "example.txt"), "hello world\n");
+
+    const result = await executeFile(
+      process.execPath,
+      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock-model", "read example.txt"],
+      {
+        cwd: directory,
+        env: {
+          ...process.env,
+          KUNDI_TEST_TRANSPORT_MODE: "disabled",
+          XDG_CONFIG_HOME: configHome,
+          XDG_STATE_HOME: stateHome,
+        },
+      },
+    );
+
+    expect(result.stdout).toBe(
+      'Prompt: "read example.txt"\n' +
+        'Tool: read {"path":"example.txt"} → {"path":"example.txt","content":"hello world\\n","truncated":false}\n' +
+        "Answer: Read example.txt (12 bytes).\n" +
+        "Stop: completed\n",
+    );
+    expect(result.stderr).toBe("");
+    expect(await readdir(stateHome)).toEqual([]);
+  });
+
+  it("reads the path returned by a workspace search", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await writeFile(join(directory, "unrelated.txt"), "No match here.\n");
+    await writeFile(join(directory, "guide.txt"), "The workspace marker is needle-42.\n");
+
+    const result = await executeFile(
+      process.execPath,
+      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock-model", "search needle-42"],
+      {
+        cwd: directory,
+        env: { ...process.env, KUNDI_TEST_TRANSPORT_MODE: "disabled" },
+      },
+    );
+
+    expect(result.stdout.split("\n")).toEqual([
+      'Prompt: "search needle-42"',
+      'Tool: grep {"pattern":"needle-42"} → {"matches":[{"path":"guide.txt","line":1,"text":"The workspace marker is needle-42."}],"truncated":false}',
+      'Tool: read {"path":"guide.txt"} → {"path":"guide.txt","content":"The workspace marker is needle-42.\\n","truncated":false}',
+      "Answer: Read guide.txt (35 bytes).",
+      "Stop: completed",
+      "",
+    ]);
+    expect(result.stderr).toBe("");
+  });
+});
 
 describe("CLI provider selection", () => {
   it("uses the last successful login for bare prompts and keeps overrides local to one run", async () => {
@@ -42,12 +105,14 @@ describe("CLI provider selection", () => {
     const afterLogin = await invoke([PROMPT]);
     const override = await invoke(["--provider", "openai", PROMPT]);
     const nextPrompt = await invoke([PROMPT]);
+    const literalCommand = await invoke(["--", "mock"]);
 
     // Assert
     expect(beforeLogin.stdout.trim()).toBe("openai");
     expect(afterLogin.stdout.trim()).toBe("xai");
     expect(override.stdout.trim()).toBe("openai");
     expect(nextPrompt.stdout.trim()).toBe("xai");
+    expect(literalCommand.stdout.trim()).toBe("xai");
   });
 });
 
