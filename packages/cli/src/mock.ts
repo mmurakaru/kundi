@@ -1,6 +1,7 @@
 import { runAgentLoop, type AgentLoopOptions, type SessionLog } from "@kundi/agent";
 import { createToolRegistry } from "@kundi/tools";
 import { z } from "zod";
+import { HELP_TEXT } from "./help.ts";
 
 const MOCK_MODEL_CALL_LIMIT = 3;
 const SEARCH_CALL_IDENTIFIER = "mock-search";
@@ -17,7 +18,27 @@ function requestMockTool(call: Parameters<AgentLoopOptions["tools"]["run"]>[0]) 
   return { kind: "tool_calls", text: "", calls: [call] } as const;
 }
 
-export async function runMockTranscript(prompt: string, signal: AbortSignal) {
+export async function runMockCommand(
+  positionals: readonly string[],
+  options: {
+    readonly help?: boolean | undefined;
+    readonly model?: string | undefined;
+    readonly provider?: string | undefined;
+  },
+  signal: AbortSignal,
+) {
+  if (options.help) return { output: HELP_TEXT };
+
+  if (options.provider !== undefined || options.model !== undefined) {
+    throw new Error("Use --mock without --provider or --model.");
+  }
+
+  const [prompt, ...extra] = positionals;
+
+  if (prompt === undefined || extra.length > 0) {
+    throw new Error('Pass one quoted prompt to --mock, such as "read package.json".');
+  }
+
   const [, action, target] = /^(read|search)\s+(\S.*)$/s.exec(prompt.trim()) ?? [];
 
   if (target === undefined) {
@@ -119,5 +140,5 @@ export async function runMockTranscript(prompt: string, signal: AbortSignal) {
 
   rows.push(`Stop: ${result.kind}`);
 
-  return { transcript: `${rows.join("\n")}\n`, result };
+  return { output: `${rows.join("\n")}\n`, result };
 }

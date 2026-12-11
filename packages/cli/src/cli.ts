@@ -11,7 +11,7 @@ import { z } from "zod";
 import { CONFIG_HELP_TEXT, CONFIG_SET_HELP_TEXT, HELP_TEXT, SET_PROVIDER_USAGE } from "./help.ts";
 import { createLocalAgentSession } from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
-import { runMockTranscript } from "./mock.ts";
+import { runMockCommand } from "./mock.ts";
 import { providerName, providers } from "./providers/providers.ts";
 
 const MAXIMUM_MODEL_CALLS = 8;
@@ -165,39 +165,12 @@ function throwIfAgentRunStopped(loopResult: AgentLoopResult, signal: AbortSignal
   if (loopResult.kind === "cancelled") signal.throwIfAborted();
 }
 
-async function runMockCommand(
-  positionals: readonly string[],
-  options: CommandOptions,
-  signal: AbortSignal,
-): Promise<void> {
-  if (options.help) {
-    stdout.write(HELP_TEXT);
-
-    return;
-  }
-
-  const [prompt, ...extra] = positionals;
-
-  if (options.provider !== undefined || options.model !== undefined) {
-    throw new Error("Use --mock-model without --provider or --model.");
-  }
-
-  if (prompt === undefined || extra.length > 0) {
-    throw new Error('Pass one quoted prompt to --mock-model, such as "read package.json".');
-  }
-
-  const { transcript, result } = await runMockTranscript(prompt, signal);
-
-  stdout.write(stdout.isTTY ? escapeTerminalControls(transcript) : transcript);
-  throwIfAgentRunStopped(result, signal);
-}
-
 async function main(signal: AbortSignal): Promise<void> {
   const { values, positionals } = parseArgs({
     options: {
       help: { type: "boolean", short: "h" },
       model: { type: "string" },
-      "mock-model": { type: "boolean" },
+      mock: { type: "boolean" },
       provider: { type: "string" },
     },
     allowPositionals: true,
@@ -205,8 +178,12 @@ async function main(signal: AbortSignal): Promise<void> {
 
   const [command, ...arguments_] = positionals;
 
-  if (values["mock-model"]) {
-    await runMockCommand(positionals, values, signal);
+  if (values.mock) {
+    const { output, result } = await runMockCommand(positionals, values, signal);
+
+    stdout.write(stdout.isTTY ? escapeTerminalControls(output) : output);
+
+    if (result) throwIfAgentRunStopped(result, signal);
 
     return;
   }

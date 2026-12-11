@@ -28,7 +28,7 @@ describe("CLI mock run", () => {
 
     const result = await executeFile(
       process.execPath,
-      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock-model", "read example.txt"],
+      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock", "read example.txt"],
       {
         cwd: directory,
         env: {
@@ -58,7 +58,7 @@ describe("CLI mock run", () => {
 
     const result = await executeFile(
       process.execPath,
-      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock-model", "search needle-42"],
+      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock", "search needle-42"],
       {
         cwd: directory,
         env: { ...process.env, KUNDI_TEST_TRANSPORT_MODE: "disabled" },
