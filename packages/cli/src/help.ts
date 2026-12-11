@@ -5,6 +5,8 @@ Usage:
   kundi [--provider <openai|xai>] [--model <model>] "prompt"
   kundi login [openai|xai]
   kundi config [command] [options]
+  kundi --mock-model "read <path>"
+  kundi --mock-model "search <text>"
 
 Common commands:
   login   Sign in to a provider and make it the default
@@ -13,8 +15,10 @@ Common commands:
 Options:
   -h, --help                help for kundi
       --model MODEL         use MODEL for this prompt
+      --mock-model          run an offline read or search and print its transcript
       --provider PROVIDER   use PROVIDER for this prompt (openai or xai)
 `;
+
 export const CONFIG_HELP_TEXT = `Manage configuration
 
 Usage:
