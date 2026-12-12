@@ -188,6 +188,7 @@ async function main(signal: AbortSignal): Promise<void> {
   const { values, positionals, tokens } = parseArgs({
     options: {
       help: { type: "boolean", short: "h" },
+      json: { type: "boolean" },
       model: { type: "string" },
       mock: { type: "boolean" },
       last: { type: "boolean" },
@@ -199,6 +200,8 @@ async function main(signal: AbortSignal): Promise<void> {
 
   const [command, ...commandArguments] = positionals;
   const isCommand = tokens.find((token) => token.kind !== "option")?.kind === "positional";
+
+  if (values.json && !values.mock) throw new Error("--json requires --mock.");
 
   if (command === "resume" && isCommand) {
     await resumeSession(commandArguments, values, signal);

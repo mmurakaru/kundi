@@ -8,6 +8,12 @@ Install the workspace dependencies with a [supported Node.js version](package.js
 pnpm install
 ```
 
+Run a prompt offline without signing in and format the output with [jq](https://jqlang.org/download/).
+
+```bash
+pnpm kundi --mock "read README.md" --json | jq
+```
+
 Sign in to a provider.
 
 ```bash
