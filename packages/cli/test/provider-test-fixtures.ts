@@ -37,12 +37,18 @@ export function providerEventStream(events: readonly { readonly type: string }[]
   );
 }
 
-export function responsesStream(completed = true): Response {
+type ResponseUsageFixture = {
+  input_tokens: number;
+  input_tokens_details?: { cached_tokens: number };
+  output_tokens: number;
+};
+
+export function responsesStream(completed = true, usage?: ResponseUsageFixture): Response {
   const events = [
     { type: "response.output_text.delta", delta: "Hello" },
     { type: "response.output_text.delta", delta: "!" },
   ];
-  const completion = { type: "response.completed", response: { output: [] } };
+  const completion = { type: "response.completed", response: { output: [], usage } };
 
   return providerEventStream(completed ? [...events, completion] : events);
 }

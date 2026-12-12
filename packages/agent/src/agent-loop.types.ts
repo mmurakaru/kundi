@@ -25,8 +25,15 @@ export type AgentToolResult =
   | { readonly kind: "success"; readonly output: StructuredValue }
   | { readonly kind: "error" | "skipped"; readonly message: string };
 
+export type ModelUsage = {
+  readonly inputTokens: number;
+  readonly cachedInputTokens?: number;
+  readonly outputTokens: number;
+};
+
 type AgentModelResponse = {
   readonly text: string;
+  readonly usage?: ModelUsage;
 } & (
   | { readonly kind: "completed" | "output_limit" }
   | { readonly kind: "tool_calls"; readonly calls: readonly AgentToolCall[] }
@@ -53,6 +60,7 @@ export type AgentOperation =
 
 export type AgentOperationRecord = {
   readonly operation: AgentOperation;
+  readonly usage?: ModelUsage;
   readonly startedAt: number;
   readonly finishedAt: number;
   readonly result: "completed" | "cancelled" | "failed";

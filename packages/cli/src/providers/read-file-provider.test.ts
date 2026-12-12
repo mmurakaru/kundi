@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { runAgentLoop } from "@kundi/agent";
+import { runTracedAgentLoop } from "@kundi/agent/traced";
+import type { AgentTraceRecord } from "@kundi/agent/traced/types";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { providers } from "./providers.ts";
@@ -29,7 +30,10 @@ const FUNCTION_CALL_ITEM = {
 };
 const COMPLETION_EVENT = {
   type: "response.completed",
-  response: { output: [REASONING_ITEM, FUNCTION_CALL_ITEM] },
+  response: {
+    output: [REASONING_ITEM, FUNCTION_CALL_ITEM],
+    usage: { input_tokens: 1200, input_tokens_details: { cached_tokens: 0 }, output_tokens: 18 },
+  },
 };
 
 describe("read provider round trip", () => {
@@ -45,7 +49,12 @@ describe("read provider round trip", () => {
       let firstResponse = true;
 
       const requests = interceptRequests(() => {
-        if (!firstResponse) return responsesStream();
+        if (!firstResponse)
+          return responsesStream(true, {
+            input_tokens: 1400,
+            input_tokens_details: { cached_tokens: 1024 },
+            output_tokens: 2,
+          });
 
         firstResponse = false;
 
@@ -55,9 +64,11 @@ describe("read provider round trip", () => {
       const tools = await createToolRegistry(root);
       const model = await providers[provider].model("fixture-model", signal, tools.definitions);
       const onText = vi.fn<(text: string) => void>();
+      const publishTrace = vi.fn<(trace: AgentTraceRecord) => void>();
 
       // Act
-      const loopResult = await runAgentLoop({
+      const loopResult = await runTracedAgentLoop({
+        publishTrace,
         prompt: "Describe this project.",
         maximumModelCalls: 2,
         signal,
@@ -74,6 +85,11 @@ describe("read provider round trip", () => {
       // Assert
       expect(loopResult).toEqual({ kind: "completed" });
       expect(onText.mock.calls).toEqual([["Hello"], ["!"]]);
+      expect(publishTrace.mock.calls[0]?.[0].spans.map((span) => span.usage)).toEqual([
+        { inputTokens: 1200, cachedInputTokens: 0, outputTokens: 18 },
+        undefined,
+        { inputTokens: 1400, cachedInputTokens: 1024, outputTokens: 2 },
+      ]);
       const initialRequest = z
         .looseObject({ tools: z.array(z.looseObject({ name: z.string() })) })
         .parse(await requests[0]?.json());
