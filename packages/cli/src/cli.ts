@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
+import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { stderr, stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
@@ -8,7 +10,13 @@ import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/traced/types";
 import { createToolRegistry, type ShellApproval } from "@kundi/tools";
 import { z } from "zod";
-import { CONFIG_HELP_TEXT, CONFIG_SET_HELP_TEXT, HELP_TEXT, SET_PROVIDER_USAGE } from "./help.ts";
+import {
+  CONFIG_HELP_TEXT,
+  CONFIG_SET_HELP_TEXT,
+  HELP_TEXT,
+  SET_PROVIDER_USAGE,
+  VERSION_HELP_TEXT,
+} from "./help.ts";
 import { createLocalAgentSession } from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
 import { runMockCommand } from "./mock.ts";
@@ -29,6 +37,7 @@ const configuration = z.looseObject({
     .optional(),
 });
 const configurationFile = join(kundiDirectory("config"), "config.json");
+const versionManifest = z.object({ version: z.string().min(1) });
 
 async function readConfiguration(): Promise<z.infer<typeof configuration>> {
   const saved = await readLocalFile(configurationFile);
@@ -166,7 +175,7 @@ function throwIfAgentRunStopped(loopResult: AgentLoopResult, signal: AbortSignal
 }
 
 async function main(signal: AbortSignal): Promise<void> {
-  const { values, positionals } = parseArgs({
+  const { values, positionals, tokens } = parseArgs({
     options: {
       help: { type: "boolean", short: "h" },
       model: { type: "string" },
@@ -174,9 +183,11 @@ async function main(signal: AbortSignal): Promise<void> {
       provider: { type: "string" },
     },
     allowPositionals: true,
+    tokens: true,
   });
 
   const [command, ...arguments_] = positionals;
+  const firstArgument = tokens.find((token) => token.kind !== "option");
 
   if (values.mock) {
     const { output, result } = await runMockCommand(positionals, values, signal);
@@ -184,6 +195,12 @@ async function main(signal: AbortSignal): Promise<void> {
     stdout.write(stdout.isTTY ? escapeTerminalControls(output) : output);
 
     if (result) throwIfAgentRunStopped(result, signal);
+
+    return;
+  }
+
+  if (command === "version" && firstArgument?.kind === "positional") {
+    showCliVersion(arguments_, values);
 
     return;
   }
@@ -201,6 +218,26 @@ async function main(signal: AbortSignal): Promise<void> {
   }
 
   await runProviderCommand(command, arguments_, values, signal);
+}
+
+function showCliVersion(arguments_: readonly string[], options: CommandOptions): void {
+  if (options.help) {
+    stdout.write(VERSION_HELP_TEXT);
+
+    return;
+  }
+
+  if (arguments_.length > 0 || options.provider !== undefined || options.model !== undefined) {
+    throw new Error("Usage: kundi version");
+  }
+
+  const manifestPath = findPackageJSON(import.meta.url);
+
+  if (!manifestPath) throw new Error("Kundi package manifest was not found.");
+
+  const { version } = versionManifest.parse(JSON.parse(readFileSync(manifestPath, "utf8")));
+
+  stdout.write(`${version}\n`);
 }
 
 async function runProviderCommand(
