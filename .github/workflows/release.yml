@@ -115,6 +115,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       id-token: write
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -125,6 +127,7 @@ jobs:
           name: kundi-npm-tarball
           path: dist/npm
       - name: Publish the tested tarball
+        id: publish
         shell: bash
         run: |
           tarball=(./dist/npm/*.tgz)
@@ -145,3 +148,38 @@ jobs:
             dist_tag=beta
           fi
           npm publish "${tarball[0]}" --access public --tag "$dist_tag" --ignore-scripts
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  github-release:
+    name: Create GitHub Release
+    needs: publish
+    if: needs.publish.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the CLI changelog entry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v heading="## $VERSION" '
+            /^## / { selected = ($0 == heading); next }
+            selected { print }
+          ' packages/cli/CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::Missing CLI changelog entry for $VERSION."
+            exit 1
+          fi
+
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Kundi v$VERSION" \
+            --notes-file "$notes" "${flags[@]}"
