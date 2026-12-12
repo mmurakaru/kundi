@@ -21,6 +21,31 @@ const EDIT_CALL = {
 type ModelResponse = Awaited<ReturnType<AgentLoopOptions["model"]["streamResponse"]>>;
 
 describe(runAgentLoop, () => {
+  it("stops the run on a model failure", async () => {
+    const { options, streamResponse } = createAgentLoopTestContext();
+    const message = "Model unavailable";
+
+    streamResponse.mockResolvedValueOnce({ kind: "failed", message });
+
+    await expect(runAgentLoop(options)).resolves.toEqual({ kind: "failed", message });
+    expect(streamResponse).toHaveBeenCalledOnce();
+  });
+
+  it("keeps cancellation when the provider returns a failure after abort", async () => {
+    const { options, streamResponse } = createAgentLoopTestContext();
+    const controller = new AbortController();
+
+    streamResponse.mockImplementationOnce(async () => {
+      controller.abort();
+
+      return { kind: "failed", message: "Model request failed." };
+    });
+
+    await expect(runAgentLoop({ ...options, signal: controller.signal })).resolves.toEqual({
+      kind: "cancelled",
+    });
+  });
+
   it("waits for the full model response before running a tool", async () => {
     // Arrange
     const { options, streamResponse, runTool } = createAgentLoopTestContext();

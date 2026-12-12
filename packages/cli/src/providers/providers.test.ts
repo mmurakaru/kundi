@@ -1,4 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
+import { runTracedAgentLoop } from "@kundi/agent/traced";
+import type { AgentTraceRecord } from "@kundi/agent/traced/types";
 import { describe, expect, it, vi } from "vitest";
 import { openAIAccessToken } from "./openai-sign-in.ts";
 import { providers } from "./providers.ts";
@@ -13,6 +15,108 @@ import {
 const signal = new AbortController().signal;
 
 describe("OpenAI provider", () => {
+  it.each([
+    {
+      event: "error",
+      data: { error: { code: "server_error", type: "provider_error", message: "private details" } },
+      message: "Model request failed.",
+      details: { code: "server_error", type: "provider_error", requestId: "req_fixture" },
+      usage: undefined,
+    },
+    {
+      event: "response.failed",
+      data: {
+        type: "response.failed",
+        response: {
+          error: { code: "server_error", message: "private details" },
+          usage: {
+            input_tokens: 123,
+            output_tokens: 1,
+            input_tokens_details: { cached_tokens: 0 },
+          },
+        },
+      },
+      message: "The provider could not complete its response.",
+      details: { code: "server_error", requestId: "req_fixture" },
+      usage: { inputTokens: 123, outputTokens: 1, cachedInputTokens: 0 },
+    },
+  ])(
+    "records diagnostic fields for a streamed $event",
+    async ({ event, data, message, details, usage }) => {
+      await savedChatGPTAccount(Date.now() + 3_600_000);
+      interceptRequests(
+        () =>
+          new Response(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`, {
+            headers: { "content-type": "text/event-stream", "x-request-id": "req_fixture" },
+          }),
+      );
+      const publishTrace = vi.fn<(trace: AgentTraceRecord) => void>();
+      const result = await runTracedAgentLoop({
+        prompt: "Hello",
+        maximumModelCalls: 1,
+        signal,
+        model: await providers.openai.model("fixture-model", signal),
+        tools: { run: async () => null },
+        sessionLog: {
+          sessionIdentifier: "fixture",
+          readMessages: async () => [],
+          append: async () => {},
+        },
+        publishTrace,
+        onText: vi.fn(),
+      });
+      const trace = publishTrace.mock.calls[0]?.[0];
+
+      expect(result).toEqual({ kind: "failed", message });
+      expect(trace?.spans[0]?.result).toBe("failed");
+      expect(trace?.spans[0]?.error).toEqual(details);
+      expect(trace?.spans[0]?.usage).toEqual(usage);
+      expect(JSON.stringify(trace)).not.toContain("private details");
+    },
+  );
+
+  it("reports cache writes and the reason a reusable prefix was missed", async () => {
+    await savedChatGPTAccount(Date.now() + 3_600_000);
+    const completion = {
+      type: "response.completed",
+      response: {
+        output: [],
+        usage: {
+          input_tokens: 1800,
+          input_tokens_details: { cached_tokens: 0, cache_write_tokens: 1800 },
+          output_tokens: 42,
+        },
+        prompt_cache_diagnostics: {
+          type: "cache_miss",
+          reason: "input_changed",
+          cache_missed_tokens: 1400,
+          comparison_reusable_tokens: 1400,
+        },
+      },
+    };
+
+    interceptRequests(() => providerEventStream([completion]));
+    const model = await providers.openai.model(providers.openai.defaultModel, signal);
+    const response = await model.streamResponse({
+      messages: [{ role: "user", text: "Hello" }],
+      signal,
+      onText: vi.fn(),
+    });
+
+    expect(response.usage).toEqual({
+      inputTokens: 1800,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 1800,
+      outputTokens: 42,
+      promptCacheDiagnostics: {
+        type: "cache_miss",
+        reason: "input_changed",
+        cacheMissedTokens: 1400,
+        comparisonReusableTokens: 1400,
+      },
+    });
+  });
+
   it("uses the saved ChatGPT token and selects the default model regardless of catalog order", async () => {
     // Arrange
     await savedChatGPTAccount(Date.now() + 3_600_000);
@@ -147,7 +251,7 @@ describe("xAI provider", () => {
         signal,
         onText: vi.fn(),
       }),
-    ).rejects.toThrow(message);
+    ).resolves.toEqual({ kind: "failed", message });
   });
 
   it("uses an environment key when no Grok subscription is saved", async () => {
@@ -178,7 +282,7 @@ describe("xAI provider", () => {
     expect(response).toEqual({ kind: "completed", text: "Hello!" });
   });
 
-  it("rejects a stream that ends without a completed response", async () => {
+  it("reports a stream that ends without a completed response", async () => {
     // Arrange
     vi.stubEnv("XDG_STATE_HOME", await createProviderTestDirectory());
     vi.stubEnv("XAI_API_KEY", "test-grok");
@@ -193,6 +297,9 @@ describe("xAI provider", () => {
     });
 
     // Assert
-    await expect(response).rejects.toThrow("The model stream ended before completion.");
+    await expect(response).resolves.toEqual({
+      kind: "failed",
+      message: "The model stream ended before completion.",
+    });
   });
 });
