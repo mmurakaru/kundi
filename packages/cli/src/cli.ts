@@ -14,6 +14,8 @@ import {
   CONFIG_HELP_TEXT,
   CONFIG_SET_HELP_TEXT,
   HELP_TEXT,
+  MODELS_HELP_TEXT,
+  MODELS_USAGE,
   SET_PROVIDER_USAGE,
   VERSION_HELP_TEXT,
 } from "./help.ts";
@@ -58,11 +60,11 @@ async function saveDefaultProvider(
 }
 
 async function configureProvider(
-  arguments_: readonly string[],
+  commandArguments: readonly string[],
   options: CommandOptions,
   signal: AbortSignal,
 ): Promise<void> {
-  const [operation, key, value, ...unexpected] = arguments_;
+  const [operation, key, value, ...unexpected] = commandArguments;
 
   if (
     options.help ||
@@ -186,7 +188,7 @@ async function main(signal: AbortSignal): Promise<void> {
     tokens: true,
   });
 
-  const [command, ...arguments_] = positionals;
+  const [command, ...commandArguments] = positionals;
   const firstArgument = tokens.find((token) => token.kind !== "option");
 
   if (values.mock) {
@@ -200,13 +202,19 @@ async function main(signal: AbortSignal): Promise<void> {
   }
 
   if (command === "version" && firstArgument?.kind === "positional") {
-    showCliVersion(arguments_, values);
+    showCliVersion(commandArguments, values);
+
+    return;
+  }
+
+  if (command === "models" && firstArgument?.kind === "positional") {
+    await listModels(commandArguments, values, signal);
 
     return;
   }
 
   if (command === "config") {
-    await configureProvider(arguments_, values, signal);
+    await configureProvider(commandArguments, values, signal);
 
     return;
   }
@@ -217,17 +225,54 @@ async function main(signal: AbortSignal): Promise<void> {
     return;
   }
 
-  await runProviderCommand(command, arguments_, values, signal);
+  await runProviderCommand(command, commandArguments, values, signal);
 }
 
-function showCliVersion(arguments_: readonly string[], options: CommandOptions): void {
+async function listModels(
+  commandArguments: readonly string[],
+  values: CommandOptions,
+  signal: AbortSignal,
+): Promise<void> {
+  if (values.help) {
+    stdout.write(MODELS_HELP_TEXT);
+
+    return;
+  }
+
+  if (commandArguments.length > 0 || values.model !== undefined)
+    throw new Error(`Usage: ${MODELS_USAGE}`);
+
+  const saved = await readConfiguration();
+  const provider = providerName.parse(values.provider ?? saved.provider ?? "openai");
+  const selected = providers[provider];
+  const models = await selected.listModels(signal);
+  const defaultModel = saved.models?.[provider] ?? selected.defaultModel;
+
+  if (!models.length) throw new Error(`No models available for ${provider}.`);
+
+  if (!models.includes(defaultModel)) {
+    stderr.write(
+      `Default model ${escapeTerminalControls(defaultModel)} is not listed by ${provider}.\n`,
+    );
+  }
+
+  for (const model of models) {
+    stdout.write(`${escapeTerminalControls(model)}${model === defaultModel ? " (default)" : ""}\n`);
+  }
+}
+
+function showCliVersion(commandArguments: readonly string[], options: CommandOptions): void {
   if (options.help) {
     stdout.write(VERSION_HELP_TEXT);
 
     return;
   }
 
-  if (arguments_.length > 0 || options.provider !== undefined || options.model !== undefined) {
+  if (
+    commandArguments.length > 0 ||
+    options.provider !== undefined ||
+    options.model !== undefined
+  ) {
     throw new Error("Usage: kundi version");
   }
 
@@ -242,11 +287,11 @@ function showCliVersion(arguments_: readonly string[], options: CommandOptions):
 
 async function runProviderCommand(
   command: string | undefined,
-  arguments_: readonly string[],
+  commandArguments: readonly string[],
   values: CommandOptions,
   signal: AbortSignal,
 ): Promise<void> {
-  const [selectedProvider, ...extra] = arguments_;
+  const [selectedProvider, ...extra] = commandArguments;
   const saved = await readConfiguration();
   const selected = values.provider ?? (command === "login" ? selectedProvider : undefined);
   const provider =

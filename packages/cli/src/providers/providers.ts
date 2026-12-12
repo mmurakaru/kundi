@@ -11,27 +11,65 @@ export const providerName = z.enum(["openai", "xai"]);
 const DEFAULT_OPENAI_MODEL = "gpt-6.2-sol";
 const DEFAULT_GROK_MODEL = "grok-4.7";
 
-const openAIModelCatalog = z.object({
-  models: z.array(z.object({ slug: z.string().min(1), visibility: z.string() })),
-});
+const openAIModelCatalog = z
+  .object({
+    models: z.array(z.object({ slug: z.string().min(1), visibility: z.string() })),
+  })
+  .transform(({ models }) =>
+    models.filter((entry) => entry.visibility === "list").map((entry) => entry.slug),
+  );
 
-async function defaultOpenAIModel(accessToken: string, signal: AbortSignal): Promise<string> {
-  const response = await fetch(`${OPENAI_RESOURCE}/models`, {
+const xaiModelCatalog = z
+  .object({
+    models: z.array(z.object({ id: z.string().min(1) })),
+  })
+  .transform(({ models }) => models.map((entry) => entry.id));
+
+async function grokToken(signal: AbortSignal): Promise<string> {
+  const token = (await xaiAccessToken(signal)) ?? process.env["XAI_API_KEY"]?.trim();
+
+  if (!token) throw new Error("Run kundi login xai to connect Grok, or set XAI_API_KEY.");
+
+  return token;
+}
+
+async function fetchModelCatalog(
+  provider: "OpenAI" | "xAI",
+  url: string,
+  schema: z.ZodType<string[]>,
+  accessToken: string,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
     signal,
     redirect: "error",
   });
 
-  if (!response.ok) throw new Error(`OpenAI model list request failed (HTTP ${response.status}).`);
+  if (!response.ok)
+    throw new Error(`${provider} model list request failed (HTTP ${response.status}).`);
 
-  const catalog = openAIModelCatalog.safeParse(await response.json());
-  const isAvailable =
-    catalog.success &&
-    catalog.data.models.some(
-      (entry) => entry.slug === DEFAULT_OPENAI_MODEL && entry.visibility === "list",
-    );
+  const catalog = schema.safeParse(await response.json());
 
-  if (!isAvailable) {
+  if (!catalog.success) throw new Error(`Invalid ${provider} model catalog.`);
+
+  return catalog.data;
+}
+
+function openAIModels(accessToken: string, signal: AbortSignal): Promise<string[]> {
+  return fetchModelCatalog(
+    "OpenAI",
+    `${OPENAI_RESOURCE}/models`,
+    openAIModelCatalog,
+    accessToken,
+    signal,
+  );
+}
+
+async function defaultOpenAIModel(accessToken: string, signal: AbortSignal): Promise<string> {
+  const models = await openAIModels(accessToken, signal);
+
+  if (!models.includes(DEFAULT_OPENAI_MODEL)) {
     throw new Error(
       `OpenAI default model ${DEFAULT_OPENAI_MODEL} is unavailable. Specify a model with --model.`,
     );
@@ -43,6 +81,10 @@ async function defaultOpenAIModel(accessToken: string, signal: AbortSignal): Pro
 export const providers = {
   openai: {
     login: signInWithOpenAI,
+    defaultModel: DEFAULT_OPENAI_MODEL,
+    async listModels(signal: AbortSignal) {
+      return openAIModels(await openAIAccessToken(signal), signal);
+    },
     async model(
       model: string | undefined,
       signal: AbortSignal,
@@ -60,14 +102,24 @@ export const providers = {
   },
   xai: {
     login: signInWithXai,
+    defaultModel: DEFAULT_GROK_MODEL,
+    async listModels(signal: AbortSignal) {
+      const token = await grokToken(signal);
+
+      return fetchModelCatalog(
+        "xAI",
+        `${XAI_RESOURCE}/language-models`,
+        xaiModelCatalog,
+        token,
+        signal,
+      );
+    },
     async model(
       model: string | undefined,
       signal: AbortSignal,
       toolDefinitions: readonly ToolDefinition[] = [],
     ) {
-      const token = (await xaiAccessToken(signal)) ?? process.env["XAI_API_KEY"]?.trim();
-
-      if (!token) throw new Error("Run kundi login xai to connect Grok, or set XAI_API_KEY.");
+      const token = await grokToken(signal);
 
       return responsesModel(XAI_RESOURCE, token, model ?? DEFAULT_GROK_MODEL, toolDefinitions);
     },
