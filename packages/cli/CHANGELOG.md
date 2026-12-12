@@ -1,5 +1,17 @@
 # @kundi/cli
 
+## 0.1.0-beta.5
+
+### Minor Changes
+
+- b119de2: Resume a saved conversation with `kundi resume <session-id> "prompt"` or use `kundi resume --last "prompt"` for the most recent session in the current directory.
+
+### Patch Changes
+
+- 6a4c3e7: Record input, cached input, and output token counts in model trace spans when the provider reports them.
+- 55ff910: Record cache writes and OpenAI prompt cache comparisons in model trace spans.
+  Include the provider error code, type, and request ID on failed model calls when available.
+
 ## 0.1.0-beta.4
 
 ### Patch Changes
