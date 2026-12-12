@@ -1,5 +1,12 @@
 # @kundi/cli
 
+## 0.1.0-beta.4
+
+### Patch Changes
+
+- c9e9e32: Add `kundi version` to display the installed Kundi version.
+- 2248c01: Add `kundi models` to list available models and mark the default for the selected provider.
+
 ## 0.1.0-beta.3
 
 ### Minor Changes
