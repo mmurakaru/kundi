@@ -140,6 +140,14 @@ export function responsesModel(
           }
         }
       } catch (error) {
+        if (error instanceof OpenAI.APIConnectionTimeoutError) {
+          throw new Error("Model request timed out.", { cause: error });
+        }
+
+        if (error instanceof OpenAI.APIConnectionError) {
+          throw new Error("Could not connect to the model provider.", { cause: error });
+        }
+
         if (error instanceof OpenAI.APIError) {
           throw new Error(
             error.status ? `Model request failed (HTTP ${error.status}).` : "Model request failed.",
