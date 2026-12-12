@@ -1,5 +1,35 @@
 # Contributing
 
+## Run from source
+
+Install the workspace dependencies with a [supported Node.js version](package.json).
+
+```bash
+pnpm install
+```
+
+Sign in to a provider.
+
+```bash
+pnpm kundi login openai
+# or
+pnpm kundi login xai
+```
+
+Run a prompt.
+
+```bash
+pnpm kundi "List all available agent tools"
+```
+
+Set the default provider.
+
+```bash
+pnpm kundi config set provider xai
+```
+
+## Checks
+
 Run `pnpm check` before opening a pull request.
 
 Add a changeset with `pnpm exec changeset` for a package version bump.

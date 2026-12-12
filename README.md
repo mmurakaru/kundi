@@ -1,29 +1,33 @@
 kundi - a lean coding agent.
 
-init
+## Install
+
+See [package.json](package.json) for the supported Node.js versions.
 
 ```bash
-pnpm install # requires Node.js 24 or 26
+npm install -g @90percent/kundi@beta
 ```
 
-auth
+## Use
+
+Sign in to a provider.
 
 ```bash
-pnpm kundi login openai
+kundi login openai
 # or
-pnpm kundi login xai
+kundi login xai
 ```
 
-prompt
+Run a prompt.
 
 ```bash
-pnpm kundi "List all available agent tools"
+kundi "List all available agent tools"
 ```
 
 Set the default provider.
 
 ```bash
-pnpm kundi config set provider xai
+kundi config set provider xai
 ```
 
 ## Tools
