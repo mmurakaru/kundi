@@ -28,15 +28,30 @@ export type AgentToolResult =
 export type ModelUsage = {
   readonly inputTokens: number;
   readonly cachedInputTokens?: number;
+  readonly cacheWriteTokens?: number;
+  readonly promptCacheDiagnostics?:
+    | { readonly type: "cache_hit" | "comparison_response_not_found" | "unavailable" }
+    | {
+        readonly type: "cache_miss";
+        readonly reason: string;
+        readonly cacheMissedTokens: number;
+        readonly comparisonReusableTokens?: number;
+      };
   readonly outputTokens: number;
 };
 
-type AgentModelResponse = {
-  readonly text: string;
+export type AgentModelFailure = {
+  readonly kind: "failed";
+  readonly message: string;
+  readonly error?: ModelErrorDetails;
+};
+
+export type AgentModelResponse = {
   readonly usage?: ModelUsage;
 } & (
-  | { readonly kind: "completed" | "output_limit" }
-  | { readonly kind: "tool_calls"; readonly calls: readonly AgentToolCall[] }
+  | { readonly kind: "completed" | "output_limit"; readonly text: string }
+  | { readonly kind: "tool_calls"; readonly text: string; readonly calls: readonly AgentToolCall[] }
+  | AgentModelFailure
 );
 
 export type AgentLoopResult =
@@ -58,9 +73,16 @@ export type AgentOperation =
   | { readonly kind: "model" }
   | { readonly kind: "tool"; readonly name: string; readonly callIdentifier: string };
 
+export type ModelErrorDetails = {
+  readonly code?: string;
+  readonly type?: string;
+  readonly requestId?: string;
+};
+
 export type AgentOperationRecord = {
   readonly operation: AgentOperation;
   readonly usage?: ModelUsage;
+  readonly error?: ModelErrorDetails;
   readonly startedAt: number;
   readonly finishedAt: number;
   readonly result: "completed" | "cancelled" | "failed";

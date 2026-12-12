@@ -1,13 +1,17 @@
-import type { AgentLoopOptions } from "@kundi/agent";
-import OpenAI from "openai";
+import type { AgentLoopOptions, AgentModelFailure } from "@kundi/agent";
+import OpenAI, { APIError } from "openai";
 import type {
+  Response,
+  ResponseErrorEvent,
+  ResponseFailedEvent,
+  ResponseIncompleteEvent,
   ResponseInput,
   ResponseInputItem,
   ResponseOutputItem,
-  ResponseUsage,
 } from "openai/resources/responses/responses";
 import { z } from "zod";
 import type { ToolDefinition } from "@kundi/tools";
+import { OPENAI_RESOURCE } from "./openai-oauth.ts";
 
 const functionArguments = z
   .string()
@@ -26,16 +30,81 @@ function isReplayableItem(
   return item.type === "message" || item.type === "reasoning" || item.type === "function_call";
 }
 
-function modelUsage(usage: ResponseUsage | undefined) {
+const diagnosticIdentifier = z.string().min(1);
+
+function modelRequestFailure(error: APIError): AgentModelFailure {
+  if (error instanceof OpenAI.APIConnectionTimeoutError) {
+    return { kind: "failed", message: "Model request timed out." };
+  }
+
+  if (error instanceof OpenAI.APIConnectionError) {
+    return { kind: "failed", message: "Could not connect to the model provider." };
+  }
+
+  const message = error.status
+    ? `Model request failed (HTTP ${error.status}).`
+    : "Model request failed.";
+
+  return modelFailure(message, error.code, error.requestID, error.type);
+}
+
+function modelFailure(
+  message: string,
+  providerCode: string | null | undefined,
+  providerRequestId: string | null | undefined,
+  providerType?: string,
+): AgentModelFailure {
+  const code = diagnosticIdentifier.safeParse(providerCode).data;
+  const type = diagnosticIdentifier.safeParse(providerType).data;
+  const requestId = diagnosticIdentifier.safeParse(providerRequestId).data;
+
+  if (!code && !type && !requestId) return { kind: "failed", message };
+
+  return {
+    kind: "failed",
+    message,
+    error: { ...(code && { code }), ...(type && { type }), ...(requestId && { requestId }) },
+  };
+}
+
+function streamFailure(
+  event: ResponseErrorEvent | ResponseFailedEvent | ResponseIncompleteEvent,
+  requestId: string | null,
+) {
+  const message = "The provider could not complete its response.";
+
+  if (event.type === "error") return modelFailure(message, event.code, requestId);
+
+  return {
+    ...modelFailure(message, event.response.error?.code, requestId),
+    ...modelUsage(event.response),
+  };
+}
+
+function modelUsage({ usage, prompt_cache_diagnostics: diagnostics }: Response) {
   if (!usage) return {};
 
   const cachedInputTokens = usage.input_tokens_details?.cached_tokens;
+  const cacheWriteTokens = usage.input_tokens_details?.cache_write_tokens;
+  const promptCacheDiagnostics =
+    diagnostics?.type === "cache_miss"
+      ? {
+          type: diagnostics.type,
+          reason: diagnostics.reason,
+          cacheMissedTokens: diagnostics.cache_missed_tokens,
+          ...(diagnostics.comparison_reusable_tokens !== undefined && {
+            comparisonReusableTokens: diagnostics.comparison_reusable_tokens,
+          }),
+        }
+      : diagnostics;
 
   return {
     usage: {
       inputTokens: usage.input_tokens,
       outputTokens: usage.output_tokens,
       ...(cachedInputTokens !== undefined && { cachedInputTokens }),
+      ...(cacheWriteTokens !== undefined && { cacheWriteTokens }),
+      ...(promptCacheDiagnostics && { promptCacheDiagnostics }),
     },
   };
 }
@@ -59,6 +128,7 @@ export function responsesModel(
   });
 
   const outputByCall = new Map<string, ResponseInput>();
+  let comparisonResponseId: string | undefined;
 
   return {
     async streamResponse({ messages, signal, onText }) {
@@ -96,17 +166,23 @@ export function responsesModel(
       });
 
       try {
-        const stream = await client.responses.create(
-          {
-            model,
-            input,
-            store: false,
-            stream: true,
-            include: ["reasoning.encrypted_content"],
-            tools: toolDefinitions.map((definition) => ({ type: "function", ...definition })),
-          },
-          { signal },
-        );
+        const { data: stream, request_id: requestId } = await client.responses
+          .create(
+            {
+              model,
+              input,
+              store: false,
+              stream: true,
+              ...(comparisonResponseId &&
+                messages.at(-1)?.role === "tool" && {
+                  prompt_cache_options: { comparison_response_id: comparisonResponseId },
+                }),
+              include: ["reasoning.encrypted_content"],
+              tools: toolDefinitions.map((definition) => ({ type: "function", ...definition })),
+            },
+            { signal },
+          )
+          .withResponse();
         let text = "";
 
         for await (const event of stream) {
@@ -131,10 +207,15 @@ export function responsesModel(
               ];
             });
             const firstCall = calls[0];
-
-            const usage = modelUsage(event.response.usage);
+            const usage = modelUsage(event.response);
 
             if (!firstCall) return { kind: "completed", text, ...usage };
+
+            if (baseURL === OPENAI_RESOURCE && event.response.prompt_cache_options) {
+              comparisonResponseId = event.response.id;
+            } else {
+              comparisonResponseId = undefined;
+            }
 
             outputByCall.set(firstCall.identifier, output);
 
@@ -145,7 +226,7 @@ export function responsesModel(
             event.type === "response.incomplete" &&
             event.response.incomplete_details?.reason === "max_output_tokens"
           ) {
-            return { kind: "output_limit", text, ...modelUsage(event.response.usage) };
+            return { kind: "output_limit", text, ...modelUsage(event.response) };
           }
 
           if (
@@ -153,30 +234,20 @@ export function responsesModel(
             event.type === "response.incomplete" ||
             event.type === "error"
           ) {
-            throw new Error("The provider could not complete its response.");
+            return streamFailure(event, requestId);
           }
         }
       } catch (error) {
-        if (error instanceof OpenAI.APIConnectionTimeoutError) {
-          throw new Error("Model request timed out.", { cause: error });
-        }
+        signal.throwIfAborted();
 
-        if (error instanceof OpenAI.APIConnectionError) {
-          throw new Error("Could not connect to the model provider.", { cause: error });
-        }
-
-        if (error instanceof OpenAI.APIError) {
-          throw new Error(
-            error.status ? `Model request failed (HTTP ${error.status}).` : "Model request failed.",
-            { cause: error },
-          );
-        }
+        if (error instanceof APIError) return modelRequestFailure(error);
 
         throw error;
       }
 
       signal.throwIfAborted();
-      throw new Error("The model stream ended before completion.");
+
+      return { kind: "failed", message: "The model stream ended before completion." };
     },
   };
 }

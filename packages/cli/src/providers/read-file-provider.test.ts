@@ -31,12 +31,54 @@ const FUNCTION_CALL_ITEM = {
 const COMPLETION_EVENT = {
   type: "response.completed",
   response: {
+    id: "resp_read",
+    prompt_cache_options: { mode: "implicit", ttl: "30m" },
     output: [REASONING_ITEM, FUNCTION_CALL_ITEM],
     usage: { input_tokens: 1200, input_tokens_details: { cached_tokens: 0 }, output_tokens: 18 },
   },
 };
 
 describe("read provider round trip", () => {
+  it("clears the comparison ID when OpenAI omits cache options on the next tool call", async () => {
+    await savedChatGPTAccount(Date.now() + 3_600_000);
+    const secondCall = {
+      type: "response.completed",
+      response: {
+        id: "resp_second",
+        output: [{ ...FUNCTION_CALL_ITEM, call_id: "call_2" }],
+      },
+    };
+    const events = [COMPLETION_EVENT, secondCall];
+    const requests = interceptRequests(() => {
+      const event = events.shift();
+
+      return event ? providerEventStream([event]) : responsesStream();
+    });
+    const signal = new AbortController().signal;
+    const model = await providers.openai.model("fixture-model", signal);
+
+    await runTracedAgentLoop({
+      prompt: "Read twice",
+      maximumModelCalls: 3,
+      signal,
+      model,
+      tools: { run: async () => "file content" },
+      sessionLog: {
+        sessionIdentifier: "cache-options",
+        readMessages: async () => [],
+        append: async () => {},
+      },
+      publishTrace: vi.fn(),
+      onText: vi.fn(),
+    });
+
+    expect(requests).toHaveLength(3);
+    await expect(requests[1]?.json()).resolves.toMatchObject({
+      prompt_cache_options: { comparison_response_id: "resp_read" },
+    });
+    await expect(requests[2]?.json()).resolves.not.toHaveProperty("prompt_cache_options");
+  });
+
   for (const provider of ["openai", "xai"] as const) {
     it(`returns the file to ${provider} after the model response completes`, async () => {
       // Arrange
@@ -98,6 +140,7 @@ describe("read provider round trip", () => {
         include: ["reasoning.encrypted_content"],
         input: [{ role: "user", content: "Describe this project." }],
       });
+      expect(initialRequest).not.toHaveProperty("prompt_cache_options");
       expect(initialRequest.tools.map((tool) => tool.name)).toEqual([
         "read",
         "glob",
@@ -110,7 +153,18 @@ describe("read provider round trip", () => {
         name: "read",
         parameters: { required: ["path"], additionalProperties: false },
       });
-      await expect(requests[1]?.json()).resolves.toMatchObject({
+      const followUp = await requests[1]?.json();
+
+      if (provider === "openai") {
+        expect(followUp).toMatchObject({
+          prompt_cache_options: { comparison_response_id: "resp_read" },
+          store: false,
+        });
+      } else {
+        expect(followUp).not.toHaveProperty("prompt_cache_options");
+      }
+
+      expect(followUp).toMatchObject({
         input: [
           { role: "user", content: "Describe this project." },
           REASONING_ITEM,
