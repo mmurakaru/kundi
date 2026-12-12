@@ -15,6 +15,66 @@ const CLI_ENTRY = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const CLI_TRANSPORT = fileURLToPath(new URL("../test/cli-provider-transport.ts", import.meta.url));
 const PROMPT = "List all available agent tools";
 
+describe("CLI models", () => {
+  it("shows usage and rejects prompt options before reading configuration", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await mkdir(join(directory, "kundi"));
+    await writeFile(join(directory, "kundi", "config.json"), "invalid JSON");
+
+    const invoke = (...commandArguments: string[]) =>
+      executeFile(process.execPath, [CLI_ENTRY, "models", ...commandArguments], {
+        env: { ...process.env, XDG_CONFIG_HOME: directory, XDG_STATE_HOME: directory },
+      });
+
+    expect((await invoke("--help")).stdout).toContain("kundi models [--provider <openai|xai>]");
+    await expect(invoke("--model", "other")).rejects.toMatchObject({
+      stderr: "kundi: Usage: kundi models [--provider <openai|xai>]\n",
+    });
+  });
+
+  it("lists visible models and marks the saved default", async () => {
+    await savedChatGPTAccount(Date.now() + 3_600_000);
+    const directory = await createProviderTestDirectory();
+    const configDirectory = join(directory, "kundi");
+
+    await mkdir(configDirectory);
+    await writeFile(
+      join(configDirectory, "config.json"),
+      JSON.stringify({ provider: "xai", models: { openai: "fixture-model" } }),
+    );
+
+    const invoke = (...commandArguments: string[]) =>
+      executeFile(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY, ...commandArguments], {
+        cwd: directory,
+        env: {
+          ...process.env,
+          KUNDI_TEST_TRANSPORT_MODE: "providers",
+          XDG_CONFIG_HOME: directory,
+          XAI_API_KEY: "test-grok",
+        },
+      });
+
+    const override = await invoke("models", "--provider", "openai");
+    const result = await invoke("models");
+
+    expect(result.stdout).toBe("grok-4.7 (default)\nfixture-grok\n");
+
+    expect(override.stdout).toBe("fixture-model (default)\ngpt-6.2-sol\n");
+    expect(result.stderr).toBe("");
+
+    await writeFile(
+      join(configDirectory, "config.json"),
+      JSON.stringify({ models: { xai: "custom-model" } }),
+    );
+
+    const missing = await invoke("models", "--provider", "xai");
+
+    expect(missing.stdout).toBe("grok-4.7\nfixture-grok\n");
+    expect(missing.stderr).toBe("Default model custom-model is not listed by xai.\n");
+  });
+});
+
 describe("CLI version", () => {
   it("prints the Kundi version from another package directory", async () => {
     const directory = await createProviderTestDirectory();
@@ -103,8 +163,8 @@ describe("CLI provider selection", () => {
     await mkdir(configDirectory, { recursive: true });
     await writeFile(join(configDirectory, "config.json"), JSON.stringify({ provider: "openai" }));
 
-    const invoke = (arguments_: readonly string[]) =>
-      executeFile(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY, ...arguments_], {
+    const invoke = (commandArguments: readonly string[]) =>
+      executeFile(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY, ...commandArguments], {
         cwd: directory,
         env: {
           ...process.env,
@@ -146,8 +206,8 @@ describe("CLI configuration", () => {
       JSON.stringify({ provider: "openai", models: { openai: "fixture-model" } }),
     );
 
-    const invoke = (arguments_: readonly string[]) =>
-      executeFile(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY, ...arguments_], {
+    const invoke = (commandArguments: readonly string[]) =>
+      executeFile(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY, ...commandArguments], {
         cwd: directory,
         env: {
           ...process.env,

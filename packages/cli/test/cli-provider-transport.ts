@@ -39,9 +39,20 @@ globalThis.fetch = async (target, options) => {
         expires_in: 3600,
       });
     case `${OPENAI_RESOURCE}/models`:
-      return Response.json({ models: [{ slug: "gpt-6.2-sol", visibility: "list" }] });
+      return Response.json({
+        models: [
+          { slug: "fixture-model", visibility: "list" },
+          { slug: "hidden-model", visibility: "hidden" },
+          { slug: "gpt-6.2-sol", visibility: "list" },
+        ],
+      });
     case `${OPENAI_RESOURCE}/responses`:
       return providerResponseStream("openai");
+    case `${XAI_RESOURCE}/language-models`:
+      if (request.headers.get("authorization") !== "Bearer test-grok")
+        return new Response(null, { status: 401 });
+
+      return Response.json({ models: [{ id: "grok-4.7" }, { id: "fixture-grok" }] });
     case `${XAI_RESOURCE}/responses`:
       return providerResponseStream("xai");
     default:
