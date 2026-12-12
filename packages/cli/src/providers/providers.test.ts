@@ -5,6 +5,7 @@ import { providers } from "./providers.ts";
 import {
   createProviderTestDirectory,
   interceptRequests,
+  providerEventStream,
   responsesStream,
   savedChatGPTAccount,
 } from "../../test/provider-test-fixtures.ts";
@@ -103,6 +104,32 @@ describe("OpenAI provider", () => {
 });
 
 describe("xAI provider", () => {
+  it("keeps token counts at the output limit without assuming a cache miss", async () => {
+    vi.stubEnv("XDG_STATE_HOME", await createProviderTestDirectory());
+    vi.stubEnv("XAI_API_KEY", "test-grok");
+    const event = {
+      type: "response.incomplete",
+      response: {
+        incomplete_details: { reason: "max_output_tokens" },
+        usage: { input_tokens: 200, output_tokens: 50 },
+      },
+    };
+
+    interceptRequests(() => providerEventStream([event]));
+    const model = await providers.xai.model(undefined, signal);
+    const response = await model.streamResponse({
+      messages: [{ role: "user", text: "Hello" }],
+      signal,
+      onText: vi.fn(),
+    });
+
+    expect(response).toStrictEqual({
+      kind: "output_limit",
+      text: "",
+      usage: { inputTokens: 200, outputTokens: 50 },
+    });
+  });
+
   it.each([
     ["Connect Timeout Error", "Model request timed out."],
     ["fetch failed", "Could not connect to the model provider."],

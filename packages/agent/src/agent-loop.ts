@@ -6,6 +6,7 @@ import type {
   AgentSessionEvent,
   AgentToolCall,
   AgentToolResult,
+  ModelUsage,
 } from "./agent-loop.types.ts";
 
 export type {
@@ -80,8 +81,11 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopRes
     for (let modelCall = 1; modelCall <= maximumModelCalls; modelCall++) {
       signal.throwIfAborted();
 
-      const response = await recordAgentOperation(options, { kind: "model" }, () =>
-        model.streamResponse({ messages: [...messages], signal, onText }),
+      const response = await recordAgentOperation(
+        options,
+        { kind: "model" },
+        () => model.streamResponse({ messages: [...messages], signal, onText }),
+        (result) => result.usage,
       );
       const toolCalls = response.kind === "tool_calls" ? response.calls : [];
 
@@ -179,23 +183,35 @@ async function recordAgentOperation<Result>(
   options: AgentLoopOptions,
   operation: AgentOperation,
   run: () => Promise<Result>,
+  getUsage?: (result: Result) => ModelUsage | undefined,
 ): Promise<Result> {
   const { onEvent, signal } = options;
 
   if (!onEvent) return run();
 
   const startedAt = Date.now();
+  let usage: ModelUsage | undefined;
   let status: "completed" | "cancelled" | "failed" = "completed";
 
   try {
-    return await run();
+    const result = await run();
+
+    usage = getUsage?.(result);
+
+    return result;
   } catch (error) {
     status = signal.aborted ? "cancelled" : "failed";
     throw error;
   } finally {
     onEvent({
       kind: "operation_finished",
-      record: { operation, startedAt, finishedAt: Date.now(), result: status },
+      record: {
+        operation,
+        startedAt,
+        finishedAt: Date.now(),
+        result: status,
+        ...(usage && { usage }),
+      },
     });
   }
 }

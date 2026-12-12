@@ -4,6 +4,7 @@ import type {
   ResponseInput,
   ResponseInputItem,
   ResponseOutputItem,
+  ResponseUsage,
 } from "openai/resources/responses/responses";
 import { z } from "zod";
 import type { ToolDefinition } from "@kundi/tools";
@@ -23,6 +24,20 @@ function isReplayableItem(
   item: ResponseOutputItem,
 ): item is Extract<ResponseInputItem, ResponseOutputItem> {
   return item.type === "message" || item.type === "reasoning" || item.type === "function_call";
+}
+
+function modelUsage(usage: ResponseUsage | undefined) {
+  if (!usage) return {};
+
+  const cachedInputTokens = usage.input_tokens_details?.cached_tokens;
+
+  return {
+    usage: {
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      ...(cachedInputTokens !== undefined && { cachedInputTokens }),
+    },
+  };
 }
 
 export function responsesModel(
@@ -117,18 +132,20 @@ export function responsesModel(
             });
             const firstCall = calls[0];
 
-            if (!firstCall) return { kind: "completed", text };
+            const usage = modelUsage(event.response.usage);
+
+            if (!firstCall) return { kind: "completed", text, ...usage };
 
             outputByCall.set(firstCall.identifier, output);
 
-            return { kind: "tool_calls", text, calls };
+            return { kind: "tool_calls", text, calls, ...usage };
           }
 
           if (
             event.type === "response.incomplete" &&
             event.response.incomplete_details?.reason === "max_output_tokens"
           ) {
-            return { kind: "output_limit", text };
+            return { kind: "output_limit", text, ...modelUsage(event.response.usage) };
           }
 
           if (
