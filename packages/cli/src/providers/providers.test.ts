@@ -103,6 +103,26 @@ describe("OpenAI provider", () => {
 });
 
 describe("xAI provider", () => {
+  it.each([
+    ["Connect Timeout Error", "Model request timed out."],
+    ["fetch failed", "Could not connect to the model provider."],
+  ])("reports the model request failure for %s", async (failure, message) => {
+    vi.stubEnv("XDG_STATE_HOME", await createProviderTestDirectory());
+    vi.stubEnv("XAI_API_KEY", "test-grok");
+    interceptRequests(() => {
+      throw new TypeError(failure);
+    });
+    const model = await providers.xai.model(undefined, signal);
+
+    await expect(
+      model.streamResponse({
+        messages: [{ role: "user", text: "Hello" }],
+        signal,
+        onText: vi.fn(),
+      }),
+    ).rejects.toThrow(message);
+  });
+
   it("uses an environment key when no Grok subscription is saved", async () => {
     // Arrange
     vi.stubEnv("XDG_STATE_HOME", await createProviderTestDirectory());

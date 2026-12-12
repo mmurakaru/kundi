@@ -1,9 +1,11 @@
+export const RESUME_USAGE = 'kundi resume (--last | <session-id>) "prompt"';
 export const MODELS_USAGE = "kundi models [--provider <openai|xai>]";
 export const SET_PROVIDER_USAGE = "kundi config set provider <openai|xai>";
 export const HELP_TEXT = `A lean coding agent.
 
 Usage:
   kundi [--provider <openai|xai>] [--model <model>] "prompt"
+  ${RESUME_USAGE}
   kundi login [openai|xai]
   kundi config [command] [options]
   ${MODELS_USAGE}
@@ -12,6 +14,7 @@ Usage:
   kundi --mock "search <text>"
 
 Common commands:
+  resume   Continue a saved conversation
   login    Sign in to a provider and make it the default
   config   Manage configuration
   models   List available models
@@ -61,4 +64,16 @@ Usage:
 
 Options:
   -h, --help  help for version
+`;
+
+export const RESUME_HELP_TEXT = `Continue a saved conversation in its original directory with the same provider.
+
+Usage:
+  ${RESUME_USAGE}
+
+Options:
+  -h, --help                help for resume
+      --last                resume the most recent session in this directory
+      --model MODEL         use MODEL for this prompt
+      --provider PROVIDER   require the saved provider to match PROVIDER
 `;

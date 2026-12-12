@@ -56,14 +56,25 @@ export function responsesModel(
           };
         }
 
-        const firstCall = message.role === "assistant" ? message.toolCalls[0] : undefined;
+        if (message.role === "assistant" && message.toolCalls[0]) {
+          const output = outputByCall.get(message.toolCalls[0].identifier);
 
-        if (firstCall) {
-          const output = outputByCall.get(firstCall.identifier);
+          if (output) return output;
 
-          if (!output) throw new Error("Responses tool call output is missing from this run.");
+          const replay: ResponseInput = [];
 
-          return output;
+          if (message.text) replay.push({ role: "assistant", content: message.text });
+
+          for (const call of message.toolCalls) {
+            replay.push({
+              type: "function_call",
+              call_id: call.identifier,
+              name: call.name,
+              arguments: JSON.stringify(call.arguments),
+            });
+          }
+
+          return replay;
         }
 
         return { role: message.role, content: message.text };
@@ -129,6 +140,14 @@ export function responsesModel(
           }
         }
       } catch (error) {
+        if (error instanceof OpenAI.APIConnectionTimeoutError) {
+          throw new Error("Model request timed out.", { cause: error });
+        }
+
+        if (error instanceof OpenAI.APIConnectionError) {
+          throw new Error("Could not connect to the model provider.", { cause: error });
+        }
+
         if (error instanceof OpenAI.APIError) {
           throw new Error(
             error.status ? `Model request failed (HTTP ${error.status}).` : "Model request failed.",
