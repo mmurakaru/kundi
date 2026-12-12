@@ -1,0 +1,244 @@
+import { execFile } from "node:child_process";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { assert, describe, expect, it } from "vitest";
+import { createProviderTestDirectory } from "../test/provider-test-fixtures.ts";
+
+const executeFile = promisify(execFile);
+const CLI_ENTRY = fileURLToPath(new URL("./cli.ts", import.meta.url));
+const CLI_TRANSPORT = fileURLToPath(new URL("../test/cli-provider-transport.ts", import.meta.url));
+
+async function setupSession() {
+  const state = await createProviderTestDirectory();
+  const directory = await createProviderTestDirectory();
+  const sessions = join(state, "kundi", "sessions");
+
+  await mkdir(join(state, "kundi"));
+  await writeFile(join(state, "kundi", "config.json"), JSON.stringify({ provider: "xai" }));
+
+  const invoke = (cwd: string, ...commandArguments: string[]) =>
+    executeFile(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY, ...commandArguments], {
+      cwd,
+      env: {
+        ...process.env,
+        XDG_CONFIG_HOME: state,
+        XDG_STATE_HOME: state,
+        XAI_API_KEY: "test-grok",
+        KUNDI_TEST_TRANSPORT_MODE: "resume",
+      },
+    });
+
+  return { directory, sessions, invoke };
+}
+
+describe("CLI resume", () => {
+  it("replays saved tool results and writes a new trace in the same session", async () => {
+    const { directory, sessions, invoke } = await setupSession();
+
+    await writeFile(join(directory, "example.txt"), "original");
+    await invoke(directory, "Read the file");
+    const [identifier] = await readdir(sessions);
+
+    assert(identifier);
+    await writeFile(join(directory, "example.txt"), "changed");
+    const answer = await invoke(directory, "resume", identifier, "What did you read?");
+
+    expect(JSON.parse(answer.stdout)).toMatchObject([
+      { role: "user", content: "Read the file" },
+      {
+        type: "function_call",
+        call_id: "call_1",
+        name: "read",
+        arguments: '{"path":"example.txt"}',
+      },
+      {
+        type: "function_call_output",
+        call_id: "call_1",
+        output: expect.stringContaining("original"),
+      },
+      { role: "assistant", content: "File read" },
+      { role: "user", content: "What did you read?" },
+    ]);
+    expect(await readdir(sessions)).toEqual([identifier]);
+    const session = join(sessions, identifier);
+    const traces = await readdir(join(session, "traces"));
+    const messages = (await readFile(join(session, "messages.jsonl"), "utf8")).trim().split("\n");
+
+    expect(traces).toHaveLength(2);
+    expect(messages).toHaveLength(7);
+    for (const trace of traces) {
+      expect(messages.join("\n")).toContain(basename(trace, ".json"));
+    }
+  });
+
+  it("resumes the most recent session in the current directory only", async () => {
+    const { directory, invoke } = await setupSession();
+    const other = await createProviderTestDirectory();
+
+    await invoke(directory, "First");
+    await invoke(directory, "Second");
+    await expect(invoke(other, "resume", "--last", "Next")).rejects.toMatchObject({
+      stderr: "kundi: No saved session in this directory.\n",
+    });
+    await invoke(other, "Unrelated");
+    const result = await invoke(directory, "resume", "--last", "Next");
+
+    expect(JSON.parse(result.stdout)).toMatchObject([
+      { role: "user", content: "Second" },
+      { role: "assistant" },
+      { role: "user", content: "Next" },
+    ]);
+  });
+
+  it("keeps the original provider and model after the default provider changes", async () => {
+    const { directory, invoke } = await setupSession();
+
+    await invoke(directory, "--model", "original-model", "Start");
+    await invoke(directory, "config", "set", "provider", "openai");
+    const resumed = await invoke(directory, "resume", "--last", "Which model?");
+    const override = await invoke(
+      directory,
+      "resume",
+      "--last",
+      "--model",
+      "other-model",
+      "Which model?",
+    );
+
+    const next = await invoke(directory, "resume", "--last", "Which model?");
+
+    expect(next.stdout).toBe("xai original-model\n");
+    expect(resumed.stdout).toBe("xai original-model\n");
+    expect(override.stdout).toBe("xai other-model\n");
+  });
+
+  it("rejects a provider or directory switch without changing history", async () => {
+    const { directory, sessions, invoke } = await setupSession();
+    const other = await createProviderTestDirectory();
+
+    await invoke(directory, "Start");
+    const [identifier] = await readdir(sessions);
+
+    assert(identifier);
+    const filename = join(sessions, identifier, "messages.jsonl");
+    const original = await readFile(filename, "utf8");
+
+    await expect(
+      invoke(directory, "resume", "--last", "--provider", "openai", "Next"),
+    ).rejects.toMatchObject({
+      stderr: "kundi: This session uses xai. Cannot resume with openai.\n",
+    });
+    await expect(invoke(other, "resume", identifier, "Next")).rejects.toMatchObject({
+      stderr: "kundi: Resume this session from its original working directory.\n",
+    });
+    expect(await readFile(filename, "utf8")).toBe(original);
+  });
+
+  it("refuses to guess the provider of an older session without a header", async () => {
+    const { directory, sessions, invoke } = await setupSession();
+    const identifier = crypto.randomUUID();
+    const session = join(sessions, identifier);
+
+    await mkdir(session, { recursive: true });
+    await writeFile(
+      join(session, "messages.jsonl"),
+      '{"kind":"message_added","message":{"role":"user","text":"old"}}\n',
+    );
+    await expect(invoke(directory, "resume", identifier, "Next")).rejects.toMatchObject({
+      stderr: "kundi: Missing or invalid session header. Start a new session.\n",
+    });
+  });
+
+  it("serializes simultaneous follow-ups to the same conversation", async () => {
+    const { directory, invoke } = await setupSession();
+
+    await invoke(directory, "Start");
+    const answers = await Promise.all([
+      invoke(directory, "resume", "--last", "One"),
+      invoke(directory, "resume", "--last", "Two"),
+    ]);
+
+    expect(answers.map((answer) => JSON.parse(answer.stdout).length).toSorted()).toEqual([3, 5]);
+  });
+
+  it("requires exactly one selector and a follow-up prompt", async () => {
+    const { directory, invoke } = await setupSession();
+    const usage = 'kundi resume (--last | <session-id>) "prompt"';
+
+    expect((await invoke(directory, "resume", "--help")).stdout).toContain(usage);
+
+    const invalidCommands = [
+      ["resume", "--last"],
+      ["resume", "--last", crypto.randomUUID(), "Next"],
+      ["resume", "Next"],
+      ["--last", "Next"],
+    ];
+
+    await Promise.all(
+      invalidCommands.map((command) =>
+        expect(invoke(directory, ...command)).rejects.toMatchObject({
+          stderr: `kundi: Usage: ${usage}\n`,
+        }),
+      ),
+    );
+  });
+
+  it.each([
+    ['{"kind":', "Incomplete session log."],
+    ["private message text\n", "Invalid session message at line 4."],
+  ])(
+    "rejects a damaged log without printing its contents or appending a prompt (%#)",
+    async (suffix, error) => {
+      const { directory, sessions, invoke } = await setupSession();
+
+      await invoke(directory, "Start");
+      const [identifier] = await readdir(sessions);
+
+      assert(identifier);
+      const filename = join(sessions, identifier, "messages.jsonl");
+      const partial = (await readFile(filename, "utf8")) + suffix;
+
+      await writeFile(filename, partial);
+      await expect(invoke(directory, "resume", "--last", "Next")).rejects.toMatchObject({
+        stderr: `kundi: ${error}\n`,
+      });
+      expect(await readFile(filename, "utf8")).toBe(partial);
+    },
+  );
+
+  it("rejects a tool call interrupted before its result was saved", async () => {
+    const { directory, sessions, invoke } = await setupSession();
+
+    await writeFile(join(directory, "example.txt"), "original");
+    await invoke(directory, "Read the file");
+    const [identifier] = await readdir(sessions);
+
+    assert(identifier);
+    const filename = join(sessions, identifier, "messages.jsonl");
+    const lines = (await readFile(filename, "utf8")).split("\n");
+    const interrupted = lines.slice(0, 3).join("\n") + "\n";
+
+    await writeFile(filename, interrupted);
+    await expect(invoke(directory, "resume", "--last", "Next")).rejects.toMatchObject({
+      stderr: "kundi: Missing tool result in session log.\n",
+    });
+    expect(await readFile(filename, "utf8")).toBe(interrupted);
+  });
+
+  it("rejects missing and malformed session IDs without creating a conversation", async () => {
+    const { directory, sessions, invoke } = await setupSession();
+
+    await invoke(directory, "Start");
+    const before = await readdir(sessions);
+
+    await expect(invoke(directory, "resume", "../other", "Next")).rejects.toMatchObject({
+      stderr: "kundi: Invalid session ID.\n",
+    });
+    await expect(invoke(directory, "resume", crypto.randomUUID(), "Next")).rejects.toMatchObject({
+      stderr: "kundi: Session not found.\n",
+    });
+    expect(await readdir(sessions)).toEqual(before);
+  });
+});

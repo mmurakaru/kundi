@@ -16,10 +16,16 @@ import {
   HELP_TEXT,
   MODELS_HELP_TEXT,
   MODELS_USAGE,
+  RESUME_HELP_TEXT,
+  RESUME_USAGE,
   SET_PROVIDER_USAGE,
   VERSION_HELP_TEXT,
 } from "./help.ts";
-import { createLocalAgentSession } from "./local-agent-session.ts";
+import {
+  type LocalAgentSession,
+  type SessionSelection,
+  withLocalAgentSession,
+} from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
 import { runMockCommand } from "./mock.ts";
 import { providerName, providers } from "./providers/providers.ts";
@@ -28,6 +34,8 @@ const MAXIMUM_MODEL_CALLS = 8;
 
 type CommandOptions = {
   readonly help?: boolean | undefined;
+  readonly last?: boolean | undefined;
+  readonly mock?: boolean | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
 };
@@ -131,12 +139,12 @@ const approveShellCommand: ShellApproval = async ({ command, directory }, signal
 };
 
 async function runPrompt(
+  session: LocalAgentSession,
   prompt: string,
   model: TracedAgentLoopOptions["model"],
   tools: TracedAgentLoopOptions["tools"],
   signal: AbortSignal,
 ) {
-  const session = await createLocalAgentSession();
   let trace: AgentTraceRecord | undefined;
   let wroteText = false;
   const loopResult = await runTracedAgentLoop({
@@ -182,6 +190,7 @@ async function main(signal: AbortSignal): Promise<void> {
       help: { type: "boolean", short: "h" },
       model: { type: "string" },
       mock: { type: "boolean" },
+      last: { type: "boolean" },
       provider: { type: "string" },
     },
     allowPositionals: true,
@@ -189,7 +198,15 @@ async function main(signal: AbortSignal): Promise<void> {
   });
 
   const [command, ...commandArguments] = positionals;
-  const firstArgument = tokens.find((token) => token.kind !== "option");
+  const isCommand = tokens.find((token) => token.kind !== "option")?.kind === "positional";
+
+  if (command === "resume" && isCommand) {
+    await resumeSession(commandArguments, values, signal);
+
+    return;
+  }
+
+  if (values.last) throw new Error(`Usage: ${RESUME_USAGE}`);
 
   if (values.mock) {
     const { output, result } = await runMockCommand(positionals, values, signal);
@@ -201,13 +218,13 @@ async function main(signal: AbortSignal): Promise<void> {
     return;
   }
 
-  if (command === "version" && firstArgument?.kind === "positional") {
+  if (command === "version" && isCommand) {
     showCliVersion(commandArguments, values);
 
     return;
   }
 
-  if (command === "models" && firstArgument?.kind === "positional") {
+  if (command === "models" && isCommand) {
     await listModels(commandArguments, values, signal);
 
     return;
@@ -219,13 +236,52 @@ async function main(signal: AbortSignal): Promise<void> {
     return;
   }
 
-  if (values.help || positionals.length === 0) {
+  if (values.help || command === undefined) {
     stdout.write(HELP_TEXT);
 
     return;
   }
 
-  await runProviderCommand(command, commandArguments, values, signal);
+  if (command === "login") {
+    await loginProvider(commandArguments, values, signal);
+
+    return;
+  }
+
+  if (!command.trim() || commandArguments.length)
+    throw new Error("Pass the prompt as one quoted argument.");
+
+  await runProviderPrompt(command, values, signal);
+}
+
+async function resumeSession(
+  commandArguments: readonly string[],
+  options: CommandOptions,
+  signal: AbortSignal,
+) {
+  if (options.help) {
+    stdout.write(RESUME_HELP_TEXT);
+
+    return;
+  }
+
+  const [first, second, ...extra] = commandArguments;
+  const prompt = options.last ? first : second;
+
+  if (
+    options.mock ||
+    !first ||
+    !prompt?.trim() ||
+    extra.length ||
+    (options.last && second !== undefined)
+  )
+    throw new Error(`Usage: ${RESUME_USAGE}`);
+
+  const selection: SessionSelection = options.last
+    ? { kind: "last" }
+    : { kind: "resume", identifier: first };
+
+  await runProviderPrompt(prompt, options, signal, selection);
 }
 
 async function listModels(
@@ -285,42 +341,57 @@ function showCliVersion(commandArguments: readonly string[], options: CommandOpt
   stdout.write(`${version}\n`);
 }
 
-async function runProviderCommand(
-  command: string | undefined,
+async function loginProvider(
   commandArguments: readonly string[],
   values: CommandOptions,
   signal: AbortSignal,
-): Promise<void> {
+) {
   const [selectedProvider, ...extra] = commandArguments;
+
+  if (extra.length > 0 || (selectedProvider && values.provider) || values.model)
+    throw new Error("Usage: kundi login [openai|xai]");
+
   const saved = await readConfiguration();
-  const selected = values.provider ?? (command === "login" ? selectedProvider : undefined);
-  const provider =
-    selected === undefined ? (saved.provider ?? "openai") : providerName.parse(selected);
-
-  if (command === "login") {
-    if (extra.length > 0 || (selectedProvider && values.provider) || values.model) {
-      throw new Error("Usage: kundi login [openai|xai]");
-    }
-
-    await providers[provider].login(signal);
-    await saveDefaultProvider(provider, signal);
-    stderr.write(`Selected provider ${provider}\n`);
-
-    return;
-  }
-
-  if (!command?.trim() || selectedProvider !== undefined)
-    throw new Error("Pass the prompt as one quoted argument.");
-
-  const approval = stdin.isTTY && stderr.isTTY ? approveShellCommand : undefined;
-  const tools = await createToolRegistry(process.cwd(), approval);
-  const model = await providers[provider].model(
-    values.model ?? saved.models?.[provider],
-    signal,
-    tools.definitions,
+  const provider = providerName.parse(
+    values.provider ?? selectedProvider ?? saved.provider ?? "openai",
   );
 
-  await runPrompt(command, model, tools, signal);
+  await providers[provider].login(signal);
+  await saveDefaultProvider(provider, signal);
+  stderr.write(`Selected provider ${provider}\n`);
+}
+
+async function runProviderPrompt(
+  prompt: string,
+  values: CommandOptions,
+  signal: AbortSignal,
+  selection?: SessionSelection,
+) {
+  const saved = await readConfiguration();
+  const requestedProvider = providerName.optional().parse(values.provider);
+  const defaultProvider = requestedProvider ?? saved.provider ?? "openai";
+  const defaultModel = values.model ?? saved.models?.[defaultProvider];
+  const origin = {
+    provider: defaultProvider,
+    model: defaultModel ?? providers[defaultProvider].defaultModel,
+  };
+
+  await withLocalAgentSession(selection ?? { kind: "new", origin }, async (session) => {
+    const { provider } = session.header;
+
+    if (requestedProvider && requestedProvider !== provider)
+      throw new Error(`This session uses ${provider}. Cannot resume with ${requestedProvider}.`);
+
+    const approval = stdin.isTTY && stderr.isTTY ? approveShellCommand : undefined;
+    const tools = await createToolRegistry(process.cwd(), approval);
+    const model = await providers[provider].model(
+      selection ? (values.model ?? session.header.model) : defaultModel,
+      signal,
+      tools.definitions,
+    );
+
+    await runPrompt(session, prompt, model, tools, signal);
+  });
 }
 
 const cancellation = new AbortController();

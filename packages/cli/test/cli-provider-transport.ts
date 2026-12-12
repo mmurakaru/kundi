@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { OPENAI_RESOURCE } from "../src/providers/openai-oauth.ts";
 import { XAI_RESOURCE } from "../src/providers/providers.ts";
 import {
@@ -5,10 +6,15 @@ import {
   GROK_TOKEN_ENDPOINT,
 } from "../src/providers/xai-sign-in.ts";
 
-function providerResponseStream(provider: "openai" | "xai"): Response {
+const replayRequest = z.object({
+  model: z.string(),
+  input: z.array(z.looseObject({ content: z.string().optional(), type: z.string().optional() })),
+});
+
+function providerResponseStream(text: string, output: readonly object[] = []): Response {
   const events = [
-    { type: "response.output_text.delta", delta: provider },
-    { type: "response.completed", response: { output: [] } },
+    { type: "response.output_text.delta", delta: text },
+    { type: "response.completed", response: { output } },
   ];
 
   return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
@@ -17,6 +23,29 @@ function providerResponseStream(provider: "openai" | "xai"): Response {
 }
 
 globalThis.fetch = async (target, options) => {
+  if (process.env["KUNDI_TEST_TRANSPORT_MODE"] === "resume") {
+    const request = new Request(target, options);
+    const { input, model } = replayRequest.parse(await request.json());
+
+    if (input.at(-1)?.content === "Which model?" && request.url === `${XAI_RESOURCE}/responses`)
+      return providerResponseStream(`xai ${model}`);
+
+    if (input.length === 1 && input[0]?.content === "Read the file") {
+      return providerResponseStream("", [
+        {
+          type: "function_call",
+          call_id: "call_1",
+          name: "read",
+          arguments: '{"path":"example.txt"}',
+        },
+      ]);
+    }
+
+    return providerResponseStream(
+      input.at(-1)?.type === "function_call_output" ? "File read" : JSON.stringify(input),
+    );
+  }
+
   if (process.env["KUNDI_TEST_TRANSPORT_MODE"] !== "providers") {
     throw new Error("Unexpected network request");
   }
