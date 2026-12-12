@@ -3,7 +3,7 @@ kundi - a lean coding agent.
 init
 
 ```bash
-pnpm install
+pnpm install # requires Node.js 24 or 26
 ```
 
 auth

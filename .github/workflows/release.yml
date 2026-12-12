@@ -58,7 +58,7 @@ jobs:
           commit-message: "chore: version Kundi"
 
   pack:
-    name: Pack and test the CLI
+    name: Pack the CLI
     needs: version
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.version.outputs.publish == 'true') }}
     runs-on: ubuntu-latest
@@ -68,23 +68,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-workspace
       - run: pnpm check
       - run: pnpm pack:cli
-      - name: Test the installed tarball outside the workspace
-        shell: bash
-        run: |
-          tarball=("$PWD"/dist/npm/*.tgz)
-          test "${#tarball[@]}" -eq 1
-          smoke_directory=$(mktemp -d)
-          cd "$smoke_directory"
-          npm install "${tarball[0]}" --ignore-scripts --no-audit --no-fund --no-save
-          ./node_modules/.bin/kundi --help
-          ./node_modules/.bin/kundi config set --help
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kundi-npm-tarball
@@ -92,9 +78,39 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  smoke-test:
+    name: Test the packaged CLI (Node ${{ matrix.node-version }})
+    needs: pack
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ["24.13.1", "26.13.1"]
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kundi-npm-tarball
+          path: dist/npm
+      - name: Test the installed tarball outside the workspace
+        shell: bash
+        run: |
+          tarball=("$PWD"/dist/npm/*.tgz)
+          test "${#tarball[@]}" -eq 1
+          smoke_directory=$(mktemp -d)
+          cd "$smoke_directory"
+          npm install "${tarball[0]}" --engine-strict --ignore-scripts --no-audit --no-fund --no-save
+          ./node_modules/.bin/kundi --help
+          ./node_modules/.bin/kundi config set --help
+          printf '{}\n' > package.json
+          transcript=$(./node_modules/.bin/kundi --mock 'read package.json')
+          grep -Fx 'Answer: Read package.json (3 bytes).' <<< "$transcript"
+          grep -Fx 'Stop: completed' <<< "$transcript"
+
   publish:
     name: Publish to npm
-    needs: pack
+    needs: [pack, smoke-test]
     if: needs.pack.outputs.publish == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
