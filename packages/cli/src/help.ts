@@ -10,8 +10,8 @@ Usage:
   kundi config [command] [options]
   ${MODELS_USAGE}
   kundi version
-  kundi --mock "read <path>"
-  kundi --mock "search <text>"
+  kundi --mock [--json] "read <path>"
+  kundi --mock [--json] "search <text>"
 
 Common commands:
   resume   Continue a saved conversation
@@ -22,9 +22,10 @@ Common commands:
 
 Options:
   -h, --help                help for kundi
+      --provider PROVIDER   use PROVIDER for this prompt (openai or xai)
       --model MODEL         use MODEL for this prompt
       --mock                run an offline read or search and print its transcript
-      --provider PROVIDER   use PROVIDER for this prompt (openai or xai)
+      --json                print the mock transcript as JSON
 `;
 
 export const CONFIG_HELP_TEXT = `Manage configuration

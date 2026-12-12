@@ -91,6 +91,37 @@ describe("CLI version", () => {
 });
 
 describe("CLI mock run", () => {
+  it("prints a single JSON transcript with the tool request, result and final answer", async () => {
+    const directory = await createProviderTestDirectory();
+    const content = 'First line\n"Second line"\n';
+
+    await writeFile(join(directory, "example.txt"), content);
+    const { stdout, stderr } = await executeFile(
+      process.execPath,
+      [CLI_ENTRY, "--mock", "read example.txt", "--json"],
+      { cwd: directory },
+    );
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      messages: [
+        { role: "user", text: "read example.txt" },
+        { role: "assistant", toolCalls: [{ name: "read", arguments: { path: "example.txt" } }] },
+        { role: "tool", result: { kind: "success", output: { content } } },
+        { role: "assistant", text: expect.stringContaining("Read example.txt") },
+      ],
+      result: { kind: "completed" },
+    });
+    expect(stderr).toBe("");
+  });
+
+  it("requires mock mode for JSON output", async () => {
+    await expect(
+      executeFile(process.execPath, [CLI_ENTRY, "--json", "Hello"]),
+    ).rejects.toMatchObject({
+      stderr: "kundi: --json requires --mock.\n",
+    });
+  });
+
   it("reads a workspace file and prints the tool round trip without provider access or session files", async () => {
     const directory = await createProviderTestDirectory();
     const configHome = join(directory, "config");

@@ -22,6 +22,7 @@ export async function runMockCommand(
   positionals: readonly string[],
   options: {
     readonly help?: boolean | undefined;
+    readonly json?: boolean | undefined;
     readonly model?: string | undefined;
     readonly provider?: string | undefined;
   },
@@ -108,6 +109,10 @@ export async function runMockCommand(
     tools,
     onText() {},
   });
+
+  if (options.json) {
+    return { output: `${JSON.stringify({ messages: transcriptMessages, result })}\n`, result };
+  }
 
   const toolRequests = new Map<string, string>();
   const rows: string[] = [];
