@@ -21,7 +21,7 @@ try {
   const bundle = await rolldown({
     input: resolve(import.meta.dirname, "../packages/cli/src/cli.ts"),
     platform: "node",
-    transform: { target: "node26" },
+    transform: { target: "node24" },
     external: Object.keys(dependencies),
   });
 
