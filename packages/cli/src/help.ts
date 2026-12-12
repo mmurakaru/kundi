@@ -5,12 +5,14 @@ Usage:
   kundi [--provider <openai|xai>] [--model <model>] "prompt"
   kundi login [openai|xai]
   kundi config [command] [options]
+  kundi version
   kundi --mock "read <path>"
   kundi --mock "search <text>"
 
 Common commands:
-  login   Sign in to a provider and make it the default
-  config  Manage configuration
+  login    Sign in to a provider and make it the default
+  config   Manage configuration
+  version  Print version information
 
 Options:
   -h, --help                help for kundi
@@ -37,4 +39,13 @@ Usage:
 
 Options:
   -h, --help  help for set
+`;
+
+export const VERSION_HELP_TEXT = `Print version information
+
+Usage:
+  kundi version
+
+Options:
+  -h, --help  help for version
 `;

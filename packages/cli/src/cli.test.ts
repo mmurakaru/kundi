@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import cliManifest from "../package.json" with { type: "json" };
 import {
   createProviderTestDirectory,
   savedChatGPTAccount,
@@ -13,6 +14,21 @@ const executeFile = promisify(execFile);
 const CLI_ENTRY = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const CLI_TRANSPORT = fileURLToPath(new URL("../test/cli-provider-transport.ts", import.meta.url));
 const PROMPT = "List all available agent tools";
+
+describe("CLI version", () => {
+  it("prints the Kundi version from another package directory", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await writeFile(join(directory, "package.json"), '{"version":"9.9.9"}');
+
+    const { stdout, stderr } = await executeFile(process.execPath, [CLI_ENTRY, "version"], {
+      cwd: directory,
+    });
+
+    expect(stdout).toBe(`${cliManifest.version}\n`);
+    expect(stderr).toBe("");
+  });
+});
 
 describe("CLI mock run", () => {
   it("reads a workspace file and prints the tool round trip without provider access or session files", async () => {
@@ -105,7 +121,7 @@ describe("CLI provider selection", () => {
     const afterLogin = await invoke([PROMPT]);
     const override = await invoke(["--provider", "openai", PROMPT]);
     const nextPrompt = await invoke([PROMPT]);
-    const literalCommand = await invoke(["--", "mock"]);
+    const literalCommand = await invoke(["--", "version"]);
 
     // Assert
     expect(beforeLogin.stdout.trim()).toBe("openai");
@@ -148,7 +164,7 @@ describe("CLI configuration", () => {
     const selected = await invoke(["config", "set", "provider", "xai"]);
 
     // Assert
-    expect(help.stdout).toContain("config  Manage configuration");
+    expect(help.stdout).toContain("config   Manage configuration");
     expect(help.stdout).not.toContain("kundi config set provider <openai|xai>");
     expect(help.stdout).toContain("Common commands:\n");
     expect(help.stdout).toContain("Options:\n");
