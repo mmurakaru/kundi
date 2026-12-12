@@ -122,6 +122,8 @@ jobs:
         with:
           node-version: "26"
           registry-url: https://registry.npmjs.org
+      - name: Install npm with trusted publishing support for dist-tags
+        run: npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kundi-npm-tarball
@@ -135,24 +137,32 @@ jobs:
           manifest=$(tar -xOf "${tarball[0]}" package/package.json)
           package_name=$(jq -er .name <<< "$manifest")
           version=$(jq -er .version <<< "$manifest")
-          status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' \
-            "https://registry.npmjs.org/${package_name/\//%2F}/$version")
+          url="https://registry.npmjs.org/${package_name/\//%2F}/$version"
+          status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$url")
           case "$status" in
-            200) echo "Kundi $version is already published."; exit 0 ;;
-            404) ;;
+            200) echo "Kundi $version is already published." ;;
+            404)
+              dist_tag=latest
+              if [[ "$version" == *-* ]]; then dist_tag=beta; fi
+              npm publish "${tarball[0]}" --access public --tag "$dist_tag" --ignore-scripts 2>&1 | tee "$RUNNER_TEMP/publish.log" \
+                || grep -q 'npm error code E409' "$RUNNER_TEMP/publish.log"
+              ;;
             *) echo "::error::npm version lookup returned HTTP $status."; exit 1 ;;
           esac
 
-          dist_tag=latest
-          if [[ "$version" == *-* ]]; then
-            dist_tag=beta
+          published=$(curl -fsS --max-time 15 --retry 30 --retry-delay 10 --retry-all-errors "$url" | jq -er .dist.integrity)
+          integrity="sha512-$(openssl dgst -sha512 -binary "${tarball[0]}" | openssl base64 -A)"
+          if [[ "$published" != "$integrity" ]]; then
+            echo "::error::The published tarball differs from the tested build."
+            exit 1
           fi
-          npm publish "${tarball[0]}" --access public --tag "$dist_tag" --ignore-scripts
 
           if [[ "$version" == *-beta.* ]]; then
-            versions=$(npm view "$package_name" versions --json --prefer-online)
-            stable_count=$(jq -er '[.[] | select(contains("-") | not)] | length' <<< "$versions")
-            if [[ "$stable_count" -eq 0 ]]; then
+            metadata=$(npm view "$package_name" versions dist-tags --json --prefer-online)
+            if jq -e --arg version "$version" '
+              ."dist-tags".beta == $version and ."dist-tags".latest != $version and
+              (.versions | all(contains("-")))
+            ' <<< "$metadata" >/dev/null; then
               npm dist-tag add "$package_name@$version" latest
             fi
           fi
@@ -175,6 +185,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "GitHub Release v$VERSION already exists."
+            exit 0
+          fi
+
           notes="$RUNNER_TEMP/release-notes.md"
           awk -v heading="## $VERSION" '
             /^## / { selected = ($0 == heading); next }
