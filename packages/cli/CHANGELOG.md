@@ -1,5 +1,16 @@
 # @kundi/cli
 
+## 0.1.0-beta.3
+
+### Minor Changes
+
+- 6796c40: Add `--mock` to read a workspace file or search for text and read the first match offline.
+  The command prints the agent transcript.
+
+### Patch Changes
+
+- 1db56c6: Support Node.js 24.13.1 and later in the 24.x line and Node.js 26.13.1 and later in the 26.x line.
+
 ## 0.1.0-beta.2
 
 ### Patch Changes
