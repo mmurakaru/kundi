@@ -148,6 +148,14 @@ jobs:
             dist_tag=beta
           fi
           npm publish "${tarball[0]}" --access public --tag "$dist_tag" --ignore-scripts
+
+          if [[ "$version" == *-beta.* ]]; then
+            versions=$(npm view "$package_name" versions --json --prefer-online)
+            stable_count=$(jq -er '[.[] | select(contains("-") | not)] | length' <<< "$versions")
+            if [[ "$stable_count" -eq 0 ]]; then
+              npm dist-tag add "$package_name@$version" latest
+            fi
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   github-release:
