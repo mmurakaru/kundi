@@ -71,6 +71,21 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - run: pnpm check
       - run: pnpm pack:kundi
+      - name: Check the packaged TypeScript declarations
+        shell: bash
+        run: |
+          consumer=$(mktemp -d)
+          package="$consumer/node_modules/@90percent/kundi"
+          mkdir -p "$package"
+          tar -xzf dist/npm/*.tgz -C "$package" --strip-components=1
+          cat > "$consumer/check.mts" <<'TS'
+          import { runAgentLoop, runTracedAgentLoop, type AgentLoopOptions, type TracedAgentLoopOptions } from "@90percent/kundi/agent";
+          declare const options: AgentLoopOptions;
+          declare const tracedOptions: TracedAgentLoopOptions;
+          await runAgentLoop(options);
+          await runTracedAgentLoop(tracedOptions);
+          TS
+          pnpm exec tsc --ignoreConfig --strict --noEmit --skipLibCheck false --module nodenext "$consumer/check.mts"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kundi-npm-tarball
