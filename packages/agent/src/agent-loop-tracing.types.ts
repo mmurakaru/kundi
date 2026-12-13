@@ -40,5 +40,5 @@ export type AgentTraceRecord = {
 
 export type TracedAgentLoopOptions = Omit<AgentLoopOptions, "sessionLog" | "onEvent"> & {
   readonly sessionLog: SessionLog<TracedAgentSessionEvent>;
-  readonly publishTrace: (trace: AgentTraceRecord) => void;
+  readonly publishTrace: (trace: AgentTraceRecord) => void | Promise<void>;
 };

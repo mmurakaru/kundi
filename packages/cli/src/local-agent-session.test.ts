@@ -27,7 +27,7 @@ describe(withLocalAgentSession, () => {
             calls: [{ id: "call_1", name: "read", arguments: { path: "README.md" } }],
           })
           .mockResolvedValueOnce({ kind: "completed", text: "Hello!" });
-        const publishTrace = vi.fn<TracedAgentLoopOptions["publishTrace"]>();
+        const publishTrace = vi.fn(session.writeTrace);
 
         // Act
         await runTracedAgentLoop({
@@ -44,7 +44,6 @@ describe(withLocalAgentSession, () => {
         const trace = publishTrace.mock.calls[0]?.[0];
 
         assert(trace);
-        await session.writeTrace(trace);
 
         // Assert
         const sessionDirectory = join(

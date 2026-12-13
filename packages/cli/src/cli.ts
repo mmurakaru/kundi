@@ -7,7 +7,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import type { AgentLoopResult } from "@kundi/agent";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
-import type { AgentTraceRecord, TracedAgentLoopOptions } from "@kundi/agent/traced/types";
+import type { TracedAgentLoopOptions } from "@kundi/agent/traced/types";
 import { createToolRegistry, type ShellApproval } from "@kundi/tools";
 import { z } from "zod";
 import {
@@ -144,7 +144,6 @@ async function runPrompt(
   tools: TracedAgentLoopOptions["tools"],
   signal: AbortSignal,
 ) {
-  let trace: AgentTraceRecord | undefined;
   let wroteText = false;
   const loopResult = await runTracedAgentLoop({
     prompt,
@@ -153,17 +152,13 @@ async function runPrompt(
     model,
     tools,
     sessionLog: session.log,
-    publishTrace(record) {
-      trace = record;
-    },
+    publishTrace: session.writeTrace,
     onText(text) {
       wroteText = true;
       stdout.write(stdout.isTTY ? escapeTerminalControls(text) : text);
     },
-  }).finally(async () => {
+  }).finally(() => {
     if (wroteText) stdout.write("\n");
-
-    if (trace) await session.writeTrace(trace);
   });
 
   throwIfAgentRunStopped(loopResult, signal);

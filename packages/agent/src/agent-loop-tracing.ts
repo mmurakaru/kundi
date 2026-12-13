@@ -24,7 +24,7 @@ export async function runTracedAgentLoop(
   let finishedAt: number | undefined;
 
   const finishTrace = (result: AgentLoopResult) => {
-    publishTrace({
+    return publishTrace({
       traceId,
       sessionId: sessionLog.sessionId,
       result,
@@ -78,14 +78,18 @@ export async function runTracedAgentLoop(
       result: loopResult,
     });
   } catch (error) {
-    finishTrace({
-      kind: "failed",
-      message: error instanceof Error ? error.message : String(error),
-    });
+    const message = error instanceof Error ? error.message : String(error);
+
+    try {
+      await finishTrace({ kind: "failed", message });
+    } catch (publicationError) {
+      throw new AggregateError([error, publicationError], message, { cause: publicationError });
+    }
+
     throw error;
   }
 
-  finishTrace(loopResult);
+  await finishTrace(loopResult);
 
   return loopResult;
 }
