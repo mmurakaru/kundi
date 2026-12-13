@@ -17,7 +17,7 @@ describe(createToolRegistry, () => {
 
     // Act
     const result = await tools.run(
-      { identifier: "read", name: "read", arguments: { path: "README.md" } },
+      { id: "read", name: "read", arguments: { path: "README.md" } },
       signal,
     );
 
@@ -34,10 +34,7 @@ describe(createToolRegistry, () => {
     const tools = await createToolRegistry(workspace.path);
 
     // Act
-    const result = await tools.run(
-      { identifier: "read", name: "read", arguments: { path: "." } },
-      signal,
-    );
+    const result = await tools.run({ id: "read", name: "read", arguments: { path: "." } }, signal);
 
     // Assert
     expect(result).toEqual({ path: ".", entries: ["README.md", "src/"], truncated: false });
@@ -55,7 +52,7 @@ describe(createToolRegistry, () => {
       const tools = await createToolRegistry(root);
 
       // Act
-      const result = tools.run({ identifier: "read", name: "read", arguments: { path } }, signal);
+      const result = tools.run({ id: "read", name: "read", arguments: { path } }, signal);
 
       // Assert
       await expect(result).rejects.toThrow("requires a path inside the workspace.");

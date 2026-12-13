@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { AgentTraceRecord } from "@kundi/agent/traced/types";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { providers } from "./providers.ts";
 import { createToolRegistry } from "@kundi/tools";
@@ -64,7 +64,7 @@ describe("read provider round trip", () => {
       model,
       tools: { run: async () => "file content" },
       sessionLog: {
-        sessionIdentifier: "cache-options",
+        sessionId: "cache-options",
         readMessages: async () => [],
         append: async () => {},
       },
@@ -117,7 +117,7 @@ describe("read provider round trip", () => {
         model,
         tools,
         sessionLog: {
-          sessionIdentifier: "provider-round-trip",
+          sessionId: "provider-round-trip",
           readMessages: async () => [],
           append: async () => {},
         },
@@ -127,7 +127,12 @@ describe("read provider round trip", () => {
       // Assert
       expect(loopResult).toEqual({ kind: "completed" });
       expect(onText.mock.calls).toEqual([["Hello"], ["!"]]);
-      expect(publishTrace.mock.calls[0]?.[0].spans.map((span) => span.usage)).toEqual([
+      const trace = publishTrace.mock.calls[0]?.[0];
+
+      assert(trace);
+      const [, ...operations] = trace.spans;
+
+      expect(operations.map((span) => span.usage)).toEqual([
         { inputTokens: 1200, cachedInputTokens: 0, outputTokens: 18 },
         undefined,
         { inputTokens: 1400, cachedInputTokens: 1024, outputTokens: 2 },

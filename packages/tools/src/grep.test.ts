@@ -19,7 +19,7 @@ describe("workspace grep tool", () => {
     // Act
     const result = await tools.run(
       {
-        identifier: "search",
+        id: "search",
         name: "grep",
         arguments: { pattern: "x.y", path: "src" },
       },

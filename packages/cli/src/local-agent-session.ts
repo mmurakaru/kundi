@@ -13,11 +13,11 @@ import {
 import {
   createSessionHeader,
   parseSessionHistory,
-  sessionIdentifierSchema,
+  sessionIdSchema,
   type SessionOrigin,
 } from "./session-history.ts";
 
-const TRACE_SCHEMA_VERSION = 1;
+const TRACE_SCHEMA_VERSION = 2;
 
 function lastSessionFile() {
   const workspace = createHash("sha256").update(process.cwd()).digest("hex");
@@ -25,19 +25,19 @@ function lastSessionFile() {
   return join(kundiDirectory("state"), "last-session", workspace);
 }
 
-export type SessionSelection = { kind: "last" } | { kind: "resume"; identifier: string };
+export type SessionSelection = { kind: "last" } | { kind: "resume"; sessionId: string };
 
 type SessionRequest = SessionSelection | { kind: "new"; origin: SessionOrigin };
 
-async function resolveSessionIdentifier(request: SessionRequest) {
-  if (request.kind === "new") return sessionIdentifierSchema.parse(randomUUID());
+async function resolveSessionId(request: SessionRequest) {
+  if (request.kind === "new") return sessionIdSchema.parse(randomUUID());
 
-  const identifier =
-    request.kind === "last" ? await readLocalFile(lastSessionFile()) : request.identifier;
+  const sessionId =
+    request.kind === "last" ? await readLocalFile(lastSessionFile()) : request.sessionId;
 
-  if (identifier === undefined) throw new Error("No saved session in this directory.");
+  if (sessionId === undefined) throw new Error("No saved session in this directory.");
 
-  const parsed = sessionIdentifierSchema.safeParse(identifier);
+  const parsed = sessionIdSchema.safeParse(sessionId);
 
   if (!parsed.success) throw new Error("Invalid session ID.");
 
@@ -50,8 +50,8 @@ export async function withLocalAgentSession(
   request: SessionRequest,
   run: (session: LocalAgentSession) => Promise<void>,
 ) {
-  const sessionIdentifier = await resolveSessionIdentifier(request);
-  const directory = join(kundiDirectory("state"), "sessions", sessionIdentifier);
+  const sessionId = await resolveSessionId(request);
+  const directory = join(kundiDirectory("state"), "sessions", sessionId);
   const filename = join(directory, "messages.jsonl");
 
   if (request.kind !== "new" && !existsSync(filename)) throw new Error("Session not found.");
@@ -59,10 +59,10 @@ export async function withLocalAgentSession(
   await withLocalLock(directory, async () => {
     const history =
       request.kind === "new"
-        ? { header: createSessionHeader(sessionIdentifier, request.origin), messages: [] }
+        ? { header: createSessionHeader(sessionId, request.origin), messages: [] }
         : parseSessionHistory((await readLocalFile(filename)) ?? "");
 
-    if (history.header.sessionIdentifier !== sessionIdentifier)
+    if (history.header.sessionId !== sessionId)
       throw new Error("Session ID does not match the saved header.");
 
     if (history.header.workingDirectory !== process.cwd())
@@ -77,13 +77,13 @@ function createLocalAgentSession(
   history: ReturnType<typeof parseSessionHistory>,
 ) {
   const { header } = history;
-  const { sessionIdentifier } = header;
+  const { sessionId } = header;
   const messages: Awaited<
     ReturnType<TracedAgentLoopOptions["sessionLog"]["readMessages"]>
   >[number][] = history.messages;
 
   const log: TracedAgentLoopOptions["sessionLog"] = {
-    sessionIdentifier,
+    sessionId,
     async readMessages() {
       return messages;
     },
@@ -106,10 +106,10 @@ function createLocalAgentSession(
     log,
     async writeTrace(trace: AgentTraceRecord): Promise<void> {
       await writeLocalFile(
-        join(dirname(filename), "traces", `${trace.traceIdentifier}.json`),
+        join(dirname(filename), "traces", `${trace.traceId}.json`),
         JSON.stringify({ ...trace, schemaVersion: TRACE_SCHEMA_VERSION }),
       );
-      await writeLocalFile(lastSessionFile(), sessionIdentifier);
+      await writeLocalFile(lastSessionFile(), sessionId);
     },
   };
 }

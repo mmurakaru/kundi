@@ -39,11 +39,11 @@ describe("CLI resume", () => {
 
     await writeFile(join(directory, "example.txt"), "original");
     await invoke(directory, "Read the file");
-    const [identifier] = await readdir(sessions);
+    const [sessionId] = await readdir(sessions);
 
-    assert(identifier);
+    assert(sessionId);
     await writeFile(join(directory, "example.txt"), "changed");
-    const answer = await invoke(directory, "resume", identifier, "What did you read?");
+    const answer = await invoke(directory, "resume", sessionId, "What did you read?");
 
     expect(JSON.parse(answer.stdout)).toMatchObject([
       { role: "user", content: "Read the file" },
@@ -61,8 +61,8 @@ describe("CLI resume", () => {
       { role: "assistant", content: "File read" },
       { role: "user", content: "What did you read?" },
     ]);
-    expect(await readdir(sessions)).toEqual([identifier]);
-    const session = join(sessions, identifier);
+    expect(await readdir(sessions)).toEqual([sessionId]);
+    const session = join(sessions, sessionId);
     const traces = await readdir(join(session, "traces"));
     const messages = (await readFile(join(session, "messages.jsonl"), "utf8")).trim().split("\n");
 
@@ -119,10 +119,10 @@ describe("CLI resume", () => {
     const other = await createProviderTestDirectory();
 
     await invoke(directory, "Start");
-    const [identifier] = await readdir(sessions);
+    const [sessionId] = await readdir(sessions);
 
-    assert(identifier);
-    const filename = join(sessions, identifier, "messages.jsonl");
+    assert(sessionId);
+    const filename = join(sessions, sessionId, "messages.jsonl");
     const original = await readFile(filename, "utf8");
 
     await expect(
@@ -130,7 +130,7 @@ describe("CLI resume", () => {
     ).rejects.toMatchObject({
       stderr: "kundi: This session uses xai. Cannot resume with openai.\n",
     });
-    await expect(invoke(other, "resume", identifier, "Next")).rejects.toMatchObject({
+    await expect(invoke(other, "resume", sessionId, "Next")).rejects.toMatchObject({
       stderr: "kundi: Resume this session from its original working directory.\n",
     });
     expect(await readFile(filename, "utf8")).toBe(original);
@@ -138,15 +138,15 @@ describe("CLI resume", () => {
 
   it("refuses to guess the provider of an older session without a header", async () => {
     const { directory, sessions, invoke } = await setupSession();
-    const identifier = crypto.randomUUID();
-    const session = join(sessions, identifier);
+    const sessionId = crypto.randomUUID();
+    const session = join(sessions, sessionId);
 
     await mkdir(session, { recursive: true });
     await writeFile(
       join(session, "messages.jsonl"),
       '{"kind":"message_added","message":{"role":"user","text":"old"}}\n',
     );
-    await expect(invoke(directory, "resume", identifier, "Next")).rejects.toMatchObject({
+    await expect(invoke(directory, "resume", sessionId, "Next")).rejects.toMatchObject({
       stderr: "kundi: Missing or invalid session header. Start a new session.\n",
     });
   });
@@ -194,10 +194,10 @@ describe("CLI resume", () => {
       const { directory, sessions, invoke } = await setupSession();
 
       await invoke(directory, "Start");
-      const [identifier] = await readdir(sessions);
+      const [sessionId] = await readdir(sessions);
 
-      assert(identifier);
-      const filename = join(sessions, identifier, "messages.jsonl");
+      assert(sessionId);
+      const filename = join(sessions, sessionId, "messages.jsonl");
       const partial = (await readFile(filename, "utf8")) + suffix;
 
       await writeFile(filename, partial);
@@ -213,10 +213,10 @@ describe("CLI resume", () => {
 
     await writeFile(join(directory, "example.txt"), "original");
     await invoke(directory, "Read the file");
-    const [identifier] = await readdir(sessions);
+    const [sessionId] = await readdir(sessions);
 
-    assert(identifier);
-    const filename = join(sessions, identifier, "messages.jsonl");
+    assert(sessionId);
+    const filename = join(sessions, sessionId, "messages.jsonl");
     const lines = (await readFile(filename, "utf8")).split("\n");
     const interrupted = lines.slice(0, 3).join("\n") + "\n";
 

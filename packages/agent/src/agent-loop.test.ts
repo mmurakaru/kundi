@@ -7,13 +7,13 @@ import {
 import { type AgentLoopOptions, runAgentLoop } from "./agent-loop.ts";
 
 const READ_CALL = {
-  identifier: "read",
+  id: "read",
   name: "read",
   arguments: "notes.txt",
 };
 
 const EDIT_CALL = {
-  identifier: "edit",
+  id: "edit",
   name: "edit_file",
   arguments: "notes.txt",
 };
@@ -83,7 +83,7 @@ describe(runAgentLoop, () => {
       .mockImplementationOnce(async () => {
         recordedCallsAtNextRequest = sessionEvents.flatMap((event) =>
           event.kind === "message_added" && event.message.role === "tool"
-            ? [event.message.callIdentifier]
+            ? [event.message.callId]
             : [],
         );
 
@@ -108,8 +108,8 @@ describe(runAgentLoop, () => {
     expect(runTool).toHaveBeenNthCalledWith(2, EDIT_CALL, options.signal);
     expect(recordedCallsAtNextRequest).toEqual(["read", "edit"]);
     expect(streamResponse.mock.calls[1]?.[0].messages.slice(-2)).toMatchObject([
-      { role: "tool", callIdentifier: "read" },
-      { role: "tool", callIdentifier: "edit" },
+      { role: "tool", callId: "read" },
+      { role: "tool", callId: "edit" },
     ]);
   });
 });

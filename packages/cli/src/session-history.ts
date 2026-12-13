@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { providerName } from "./providers/providers.ts";
 
-const SESSION_SCHEMA_VERSION = 1;
+const SESSION_SCHEMA_VERSION = 2;
 
-export const sessionIdentifierSchema = z.uuid().brand<"SessionIdentifier">();
+export const sessionIdSchema = z.uuid().brand<"SessionId">();
 
 const sessionHeader = z.object({
   kind: z.literal("session"),
   schemaVersion: z.literal(SESSION_SCHEMA_VERSION),
-  sessionIdentifier: sessionIdentifierSchema,
+  sessionId: sessionIdSchema,
   workingDirectory: z.string().min(1),
   provider: providerName,
   model: z.string().min(1),
@@ -18,13 +18,13 @@ const sessionHeader = z.object({
 export type SessionOrigin = Pick<z.infer<typeof sessionHeader>, "provider" | "model">;
 
 export function createSessionHeader(
-  sessionIdentifier: z.infer<typeof sessionIdentifierSchema>,
+  sessionId: z.infer<typeof sessionIdSchema>,
   origin: SessionOrigin,
 ) {
   return sessionHeader.parse({
     kind: "session",
     schemaVersion: SESSION_SCHEMA_VERSION,
-    sessionIdentifier,
+    sessionId,
     workingDirectory: process.cwd(),
     ...origin,
     createdAt: Date.now(),
@@ -46,13 +46,11 @@ const storedMessage = z.object({
     z.object({
       role: z.literal("assistant"),
       text: z.string(),
-      toolCalls: z.array(
-        z.object({ identifier: z.string(), name: z.string(), arguments: z.json() }),
-      ),
+      toolCalls: z.array(z.object({ id: z.string(), name: z.string(), arguments: z.json() })),
     }),
     z.object({
       role: z.literal("tool"),
-      callIdentifier: z.string(),
+      callId: z.string(),
       result: z.union([
         z.object({ kind: z.literal("success"), output: z.json() }),
         z.object({ kind: z.enum(["error", "skipped"]), message: z.string() }),
@@ -82,7 +80,7 @@ export function parseSessionHistory(content: string) {
 
   for (const [index, message] of messages.entries()) {
     if (message.role === "tool") {
-      if (!pendingCalls.delete(message.callIdentifier))
+      if (!pendingCalls.delete(message.callId))
         throw new Error(`Unexpected tool result at line ${index + 2}.`);
 
       continue;
@@ -91,7 +89,7 @@ export function parseSessionHistory(content: string) {
     if (pendingCalls.size) throw new Error("Missing tool result in session log.");
 
     if (message.role === "assistant") {
-      for (const call of message.toolCalls) pendingCalls.add(call.identifier);
+      for (const call of message.toolCalls) pendingCalls.add(call.id);
     }
   }
 

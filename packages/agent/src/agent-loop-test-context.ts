@@ -14,7 +14,7 @@ export function createAgentLoopTestContext() {
     maximumModelCalls: 2,
     signal: new AbortController().signal,
     sessionLog: {
-      sessionIdentifier: "session",
+      sessionId: "session",
       async readMessages() {
         return [];
       },

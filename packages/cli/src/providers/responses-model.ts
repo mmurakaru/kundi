@@ -136,13 +136,13 @@ export function responsesModel(
         if (message.role === "tool") {
           return {
             type: "function_call_output",
-            call_id: message.callIdentifier,
+            call_id: message.callId,
             output: JSON.stringify(message.result),
           };
         }
 
         if (message.role === "assistant" && message.toolCalls[0]) {
-          const output = outputByCall.get(message.toolCalls[0].identifier);
+          const output = outputByCall.get(message.toolCalls[0].id);
 
           if (output) return output;
 
@@ -153,7 +153,7 @@ export function responsesModel(
           for (const call of message.toolCalls) {
             replay.push({
               type: "function_call",
-              call_id: call.identifier,
+              call_id: call.id,
               name: call.name,
               arguments: JSON.stringify(call.arguments),
             });
@@ -200,7 +200,7 @@ export function responsesModel(
 
               return [
                 {
-                  identifier: item.call_id,
+                  id: item.call_id,
                   name: item.name,
                   arguments: parsed.success ? parsed.data : null,
                 },
@@ -217,7 +217,7 @@ export function responsesModel(
               comparisonResponseId = undefined;
             }
 
-            outputByCall.set(firstCall.identifier, output);
+            outputByCall.set(firstCall.id, output);
 
             return { kind: "tool_calls", text, calls, ...usage };
           }

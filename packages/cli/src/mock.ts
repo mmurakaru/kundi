@@ -87,7 +87,7 @@ export function parseMockOptions(
 
 function mockRead(path: string): MockStep {
   return {
-    call: { identifier: "mock-read", name: "read", arguments: { path } },
+    call: { id: "mock-read", name: "read", arguments: { path } },
     failureMessage: "The read tool could not read the requested path.",
     respond(result) {
       const output = readResult.parse(result);
@@ -104,7 +104,7 @@ function mockRead(path: string): MockStep {
 function mockGrep(pattern: string, scope?: { path: string } | { paths: string[] }): MockStep {
   return {
     call: {
-      identifier: "mock-search",
+      id: "mock-search",
       name: "grep",
       arguments: { pattern, ...scope },
     },
@@ -119,7 +119,7 @@ function mockGrep(pattern: string, scope?: { path: string } | { paths: string[] 
 
 function mockGlob(pattern: string): MockStep {
   return {
-    call: { identifier: "mock-glob", name: "glob", arguments: { pattern } },
+    call: { id: "mock-glob", name: "glob", arguments: { pattern } },
     failureMessage: "The glob tool could not find files.",
     respond(result) {
       const { paths, truncated } = globResult.parse(result);
@@ -189,7 +189,7 @@ export async function runMockCommand(
     signal,
     maximumModelCalls: MOCK_MODEL_CALL_LIMIT,
     sessionLog: {
-      sessionIdentifier: "mock",
+      sessionId: "mock",
       async readMessages() {
         return transcriptMessages;
       },
@@ -202,7 +202,7 @@ export async function runMockCommand(
         const latest = messages.at(-1);
 
         if (latest?.role === "tool") {
-          if (latest.callIdentifier !== step.call.identifier) {
+          if (latest.callId !== step.call.id) {
             throw new Error("Mock model received an unexpected tool result.");
           }
 
@@ -239,18 +239,18 @@ export async function runMockCommand(
         if (message.text) rows.push(`Answer: ${message.text}`);
 
         for (const call of message.toolCalls) {
-          toolRequests.set(call.identifier, `${call.name} ${JSON.stringify(call.arguments)}`);
+          toolRequests.set(call.id, `${call.name} ${JSON.stringify(call.arguments)}`);
         }
         break;
       case "tool": {
-        const request = toolRequests.get(message.callIdentifier);
+        const request = toolRequests.get(message.callId);
         const toolResult = message.result;
         const outcome =
           toolResult.kind === "success"
             ? JSON.stringify(toolResult.output)
             : `${toolResult.kind}: ${toolResult.message}`;
 
-        rows.push(`Tool: ${request ?? message.callIdentifier} → ${outcome}`);
+        rows.push(`Tool: ${request ?? message.callId} → ${outcome}`);
         break;
       }
     }
