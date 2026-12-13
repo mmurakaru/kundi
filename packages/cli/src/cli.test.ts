@@ -268,6 +268,30 @@ describe("CLI mock run", () => {
     ]);
   });
 
+  it("reports truncated glob results in the JSON transcript", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await Promise.all(
+      Array.from({ length: 101 }, (_, index) => writeFile(join(directory, `${index}.md`), "")),
+    );
+
+    const { stdout } = await executeFile(
+      process.execPath,
+      [CLI_ENTRY, "mock", "glob", "*.md", "--json"],
+      { cwd: directory },
+    );
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      messages: [
+        { role: "user" },
+        { toolCalls: [{ name: "glob" }] },
+        { result: { output: { paths: { length: 100 }, truncated: true } } },
+        { text: "Found 100 matching files (truncated)." },
+      ],
+      result: { kind: "completed" },
+    });
+  });
+
   it("searches only the paths returned by glob and reads the first content match", async () => {
     const directory = await createProviderTestDirectory();
 
