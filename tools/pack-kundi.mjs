@@ -18,6 +18,17 @@ const dependencies = Object.fromEntries(
 );
 
 try {
+  execFileSync(
+    "tsc",
+    [
+      "--project",
+      resolve(import.meta.dirname, "../packages/agent/tsconfig.build.json"),
+      "--outDir",
+      join(packageDirectory, "agent"),
+    ],
+    { stdio: "inherit" },
+  );
+
   const bundle = await rolldown({
     input: resolve(import.meta.dirname, "../packages/cli/src/cli.ts"),
     platform: "node",
@@ -36,6 +47,13 @@ try {
   const packageManifest = {
     name: "@90percent/kundi",
     version: cliManifest.version,
+    type: "module",
+    exports: {
+      "./agent": {
+        types: "./agent/agent.d.ts",
+        import: "./agent/agent.js",
+      },
+    },
     description: "A lean coding agent.",
     repository: {
       type: "git",

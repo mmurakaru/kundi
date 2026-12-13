@@ -58,7 +58,7 @@ jobs:
           commit-message: "chore: version Kundi"
 
   pack:
-    name: Pack the CLI
+    name: Pack Kundi
     needs: version
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.version.outputs.publish == 'true') }}
     runs-on: ubuntu-latest
@@ -70,7 +70,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: pnpm check
-      - run: pnpm pack:cli
+      - run: pnpm pack:kundi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kundi-npm-tarball
@@ -79,7 +79,7 @@ jobs:
           overwrite: true
 
   smoke-test:
-    name: Test the packaged CLI (Node ${{ matrix.node-version }})
+    name: Test the Kundi tarball (Node ${{ matrix.node-version }})
     needs: pack
     runs-on: ubuntu-latest
     strategy:
@@ -101,6 +101,12 @@ jobs:
           smoke_directory=$(mktemp -d)
           cd "$smoke_directory"
           npm install "${tarball[0]}" --engine-strict --ignore-scripts --no-audit --no-fund --no-save
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { runAgentLoop, runTracedAgentLoop } from "@90percent/kundi/agent";
+          assert.equal(typeof runAgentLoop, "function");
+          assert.equal(typeof runTracedAgentLoop, "function");
+          JS
           ./node_modules/.bin/kundi --help
           ./node_modules/.bin/kundi config set --help
           printf '{}\n' > package.json

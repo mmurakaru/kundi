@@ -46,5 +46,5 @@ See [Benchmarks](benchmarks/README.md) for baseline comparisons and pull request
 
 ## npm release
 
-- Run `pnpm pack:cli` to build the npm tarball locally.
+- Run `pnpm pack:kundi` to build the npm tarball with the CLI and agent library.
 - Merge the release PR to pack, test, and publish the new version. [npm release workflow](.github/workflows/release.yml)
