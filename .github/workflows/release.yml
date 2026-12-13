@@ -104,7 +104,7 @@ jobs:
           ./node_modules/.bin/kundi --help
           ./node_modules/.bin/kundi config set --help
           printf '{}\n' > package.json
-          transcript=$(./node_modules/.bin/kundi --mock 'read package.json')
+          transcript=$(./node_modules/.bin/kundi mock read package.json)
           grep -Fx 'Answer: Read package.json (3 bytes).' <<< "$transcript"
           grep -Fx 'Stop: completed' <<< "$transcript"
 

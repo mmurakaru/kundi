@@ -2,4 +2,4 @@
 "@kundi/cli": minor
 ---
 
-Use `--mock "glob <pattern>"` to find matching file paths offline.
+Use `kundi mock glob "<pattern>"` to find matching file paths offline.

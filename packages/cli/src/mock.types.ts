@@ -4,18 +4,22 @@ type MockToolOutput = Awaited<ReturnType<AgentLoopOptions["tools"]["run"]>>;
 
 export type MockTranscriptMessage = Awaited<ReturnType<SessionLog["readMessages"]>>[number];
 
-export type MockModelResponse = Awaited<ReturnType<AgentLoopOptions["model"]["streamResponse"]>>;
+export type MockScenario = {
+  readonly input: string;
+  readonly description: string;
+  start(input: string): MockStep;
+};
 
-export type MockHandler = {
-  readonly identifier: string;
+export type MockStep = {
+  readonly call: AgentToolCall;
   readonly failureMessage: string;
-  request(target: string): Omit<AgentToolCall, "identifier">;
-  respond(output: MockToolOutput): MockModelResponse;
+  respond(output: MockToolOutput): MockStep | { readonly text: string };
 };
 
 export type MockCommandOptions = {
   readonly help?: boolean | undefined;
   readonly json?: boolean | undefined;
+  readonly last?: boolean | undefined;
   readonly model?: string | undefined;
   readonly provider?: string | undefined;
 };
