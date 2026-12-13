@@ -1,5 +1,21 @@
 # @kundi/cli
 
+## 0.1.0-beta.6
+
+### Minor Changes
+
+- b9b0d11: Use `kundi mock glob "<pattern>"` to find matching file paths offline.
+- c41156d: Use `--json` with `kundi mock` to print the transcript and run result as a single JSON object.
+- b9b0d11: Pass the mock scenario and input separately, for example `kundi mock read "README.md"`.
+  Use `kundi mock search "<text>" --glob "<pattern>"` to search matching files and read the first match.
+  Use `--path` to limit the search to one file or directory.
+  The grep tool accepts a list of workspace files in `paths`.
+
+### Patch Changes
+
+- Updated dependencies [b9b0d11]
+  - @kundi/tools@0.1.0-beta.2
+
 ## 0.1.0-beta.5
 
 ### Minor Changes
