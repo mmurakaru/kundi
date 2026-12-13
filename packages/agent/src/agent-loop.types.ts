@@ -7,7 +7,7 @@ type StructuredValue =
   | { readonly [key: string]: StructuredValue };
 
 export type AgentToolCall = {
-  readonly identifier: string;
+  readonly id: string;
   readonly name: string;
   readonly arguments: StructuredValue;
 };
@@ -19,7 +19,7 @@ export type AgentMessage =
       readonly text: string;
       readonly toolCalls: readonly AgentToolCall[];
     }
-  | { readonly role: "tool"; readonly callIdentifier: string; readonly result: AgentToolResult };
+  | { readonly role: "tool"; readonly callId: string; readonly result: AgentToolResult };
 
 export type AgentToolResult =
   | { readonly kind: "success"; readonly output: StructuredValue }
@@ -61,17 +61,17 @@ export type AgentLoopResult =
 
 export type AgentSessionEvent =
   | { readonly kind: "message_added"; readonly message: AgentMessage }
-  | { readonly kind: "tool_started"; readonly callIdentifier: string };
+  | { readonly kind: "tool_started"; readonly callId: string };
 
 export type SessionLog<Event = AgentSessionEvent> = {
-  readonly sessionIdentifier: string;
+  readonly sessionId: string;
   readMessages(): Promise<readonly AgentMessage[]>;
   append(event: Event): Promise<void>;
 };
 
 export type AgentOperation =
   | { readonly kind: "model" }
-  | { readonly kind: "tool"; readonly name: string; readonly callIdentifier: string };
+  | { readonly kind: "tool"; readonly name: string; readonly callId: string };
 
 export type ModelErrorDetails = {
   readonly code?: string;

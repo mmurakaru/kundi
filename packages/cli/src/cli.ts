@@ -286,7 +286,7 @@ async function resumeSession(
 
   const selection: SessionSelection = options.last
     ? { kind: "last" }
-    : { kind: "resume", identifier: first };
+    : { kind: "resume", sessionId: first };
 
   await runProviderPrompt(prompt, options, signal, selection);
 }

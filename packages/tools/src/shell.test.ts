@@ -15,10 +15,7 @@ describe("workspace shell tool", () => {
     const command = "printf 'check done'";
 
     // Act
-    const result = await tools.run(
-      { identifier: "check", name: "shell", arguments: { command } },
-      signal,
-    );
+    const result = await tools.run({ id: "check", name: "shell", arguments: { command } }, signal);
 
     // Assert
     expect(approve).toHaveBeenCalledOnce();
@@ -34,7 +31,7 @@ describe("workspace shell tool", () => {
     // Act
     const result = tools.run(
       {
-        identifier: "check",
+        id: "check",
         name: "shell",
         arguments: { command: "touch declined.txt" },
       },

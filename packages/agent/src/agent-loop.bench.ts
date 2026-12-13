@@ -18,7 +18,7 @@ const singleModelCallOptions = {
   maximumModelCalls: 1,
   signal: new AbortController().signal,
   sessionLog: {
-    sessionIdentifier: "benchmark-session",
+    sessionId: "benchmark-session",
     async readMessages() {
       return [];
     },
@@ -51,7 +51,7 @@ const tracedToolRoundTripOptions = {
       return {
         kind: "tool_calls",
         text: "",
-        calls: [{ identifier: "read-project", name: "read", arguments: { path: "README.md" } }],
+        calls: [{ id: "read-project", name: "read", arguments: { path: "README.md" } }],
       };
     },
   },

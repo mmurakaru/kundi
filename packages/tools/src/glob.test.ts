@@ -21,7 +21,7 @@ describe("workspace glob tool", () => {
 
     // Act
     const result = await tools.run(
-      { identifier: "find", name: "glob", arguments: { pattern: "**/*.ts" } },
+      { id: "find", name: "glob", arguments: { pattern: "**/*.ts" } },
       signal,
     );
 

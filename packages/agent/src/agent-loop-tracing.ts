@@ -1,37 +1,57 @@
 import { type AgentLoopResult, runAgentLoop } from "./agent-loop.ts";
-import type { AgentOperationRecord } from "./agent-loop.types.ts";
-import type { TracedAgentLoopOptions } from "./agent-loop-tracing.types.ts";
+import type { AgentOperationSpan, TracedAgentLoopOptions } from "./agent-loop-tracing.types.ts";
+
+const SPAN_ID_BYTES = 8;
+
+function createSpanId(): string {
+  const bytes = new Uint8Array(SPAN_ID_BYTES);
+
+  do {
+    crypto.getRandomValues(bytes);
+  } while (bytes.every((byte) => byte === 0));
+
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 export async function runTracedAgentLoop(
   options: TracedAgentLoopOptions,
 ): Promise<AgentLoopResult> {
   const { sessionLog, publishTrace, ...loopOptions } = options;
-  const traceIdentifier = crypto.randomUUID().replaceAll("-", "");
-  const spans: AgentOperationRecord[] = [];
+  const traceId = crypto.randomUUID().replaceAll("-", "");
+  const rootSpanId = createSpanId();
+  const operationSpans: AgentOperationSpan[] = [];
   let startedAt = Date.now();
   let finishedAt: number | undefined;
 
   const finishTrace = (result: AgentLoopResult) => {
     publishTrace({
-      traceIdentifier,
-      sessionIdentifier: sessionLog.sessionIdentifier,
-      startedAt,
-      finishedAt: finishedAt ?? Date.now(),
+      traceId,
+      sessionId: sessionLog.sessionId,
       result,
-      spans,
+      spans: [
+        {
+          traceId,
+          spanId: rootSpanId,
+          operation: { kind: "agent" },
+          startedAt,
+          finishedAt: finishedAt ?? Date.now(),
+          result: result.kind,
+        },
+        ...operationSpans,
+      ],
     });
   };
 
   let loopResult: AgentLoopResult;
 
   try {
-    await sessionLog.append({ kind: "trace_started", traceIdentifier });
+    await sessionLog.append({ kind: "trace_started", traceId });
     loopResult = await runAgentLoop({
       ...loopOptions,
       sessionLog: {
-        sessionIdentifier: sessionLog.sessionIdentifier,
+        sessionId: sessionLog.sessionId,
         readMessages: () => sessionLog.readMessages(),
-        append: (event) => sessionLog.append({ ...event, traceIdentifier }),
+        append: (event) => sessionLog.append({ ...event, traceId }),
       },
       onEvent(event) {
         switch (event.kind) {
@@ -39,7 +59,12 @@ export async function runTracedAgentLoop(
             startedAt = event.startedAt;
             break;
           case "operation_finished":
-            spans.push(event.record);
+            operationSpans.push({
+              traceId,
+              spanId: createSpanId(),
+              parentSpanId: rootSpanId,
+              ...event.record,
+            });
             break;
           case "run_finished":
             finishedAt = event.finishedAt;
@@ -49,7 +74,7 @@ export async function runTracedAgentLoop(
     });
     await sessionLog.append({
       kind: "trace_finished",
-      traceIdentifier,
+      traceId,
       result: loopResult,
     });
   } catch (error) {

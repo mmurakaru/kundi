@@ -126,7 +126,7 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopRes
 
         await appendEvent({
           kind: "tool_started",
-          callIdentifier: call.identifier,
+          callId: call.id,
         });
 
         let result: AgentToolResult;
@@ -134,7 +134,7 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopRes
         try {
           result = await recordAgentOperation(
             options,
-            { kind: "tool", name: call.name, callIdentifier: call.identifier },
+            { kind: "tool", name: call.name, callId: call.id },
             async () => {
               signal.throwIfAborted();
 
@@ -150,7 +150,7 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopRes
 
         await appendMessage({
           role: "tool",
-          callIdentifier: call.identifier,
+          callId: call.id,
           result,
         });
 
@@ -174,7 +174,7 @@ async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopRes
       kind: "message_added",
       message: {
         role: "tool",
-        callIdentifier: call.identifier,
+        callId: call.id,
         result: {
           kind: "skipped",
           message: `Agent loop stopped before dispatch (${loopResult.kind})`,

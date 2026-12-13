@@ -58,7 +58,7 @@ describe("OpenAI provider", () => {
         model: await providers.openai.model("fixture-model", signal),
         tools: { run: async () => null },
         sessionLog: {
-          sessionIdentifier: "fixture",
+          sessionId: "fixture",
           readMessages: async () => [],
           append: async () => {},
         },
@@ -68,9 +68,10 @@ describe("OpenAI provider", () => {
       const trace = publishTrace.mock.calls[0]?.[0];
 
       expect(result).toEqual({ kind: "failed", message });
-      expect(trace?.spans[0]?.result).toBe("failed");
-      expect(trace?.spans[0]?.error).toEqual(details);
-      expect(trace?.spans[0]?.usage).toEqual(usage);
+      expect(trace?.spans[0].result).toBe("failed");
+      expect(trace?.spans[1]?.result).toBe("failed");
+      expect(trace?.spans[1]?.error).toEqual(details);
+      expect(trace?.spans[1]?.usage).toEqual(usage);
       expect(JSON.stringify(trace)).not.toContain("private details");
     },
   );

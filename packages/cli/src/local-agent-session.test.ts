@@ -24,7 +24,7 @@ describe(withLocalAgentSession, () => {
           .mockResolvedValueOnce({
             kind: "tool_calls",
             text: "",
-            calls: [{ identifier: "call_1", name: "read", arguments: { path: "README.md" } }],
+            calls: [{ id: "call_1", name: "read", arguments: { path: "README.md" } }],
           })
           .mockResolvedValueOnce({ kind: "completed", text: "Hello!" });
         const publishTrace = vi.fn<TracedAgentLoopOptions["publishTrace"]>();
@@ -51,7 +51,7 @@ describe(withLocalAgentSession, () => {
           stateDirectory.path,
           "kundi",
           "sessions",
-          session.log.sessionIdentifier,
+          session.log.sessionId,
         );
         const messagesFile = join(sessionDirectory, "messages.jsonl");
         const entries = (await readFile(messagesFile, "utf8"))
@@ -62,30 +62,38 @@ describe(withLocalAgentSession, () => {
         expect(entries).toMatchObject([
           {
             kind: "session",
-            schemaVersion: 1,
-            sessionIdentifier: session.log.sessionIdentifier,
+            schemaVersion: 2,
+            sessionId: session.log.sessionId,
             workingDirectory: process.cwd(),
             provider: "xai",
             model: "fixture-model",
             createdAt: expect.any(Number),
           },
           {
-            traceIdentifier: trace.traceIdentifier,
+            traceId: trace.traceId,
             message: { role: "user", text: "Describe this project." },
           },
-          { message: { role: "assistant", toolCalls: [{ identifier: "call_1" }] } },
-          { message: { role: "tool", result: { output: { content: "A local coding agent." } } } },
+          { message: { role: "assistant", toolCalls: [{ id: "call_1" }] } },
+          {
+            message: {
+              role: "tool",
+              callId: "call_1",
+              result: { output: { content: "A local coding agent." } },
+            },
+          },
           { message: { role: "assistant", text: "Hello!" } },
         ]);
-        expect(trace.spans.map((span) => span.operation.kind)).toEqual(["model", "tool", "model"]);
+        expect(trace.spans.map((span) => span.operation.kind)).toEqual([
+          "agent",
+          "model",
+          "tool",
+          "model",
+        ]);
         expect(
           JSON.parse(
-            await readFile(
-              join(sessionDirectory, "traces", `${trace.traceIdentifier}.json`),
-              "utf8",
-            ),
+            await readFile(join(sessionDirectory, "traces", `${trace.traceId}.json`), "utf8"),
           ),
-        ).toEqual({ ...trace, schemaVersion: 1 });
+        ).toEqual({ ...trace, schemaVersion: 2 });
         expect((await stat(messagesFile)).mode & 0o777).toBe(0o600);
       },
     );

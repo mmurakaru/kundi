@@ -15,12 +15,12 @@ describe("workspace edit tool", () => {
 
     // Act
     await tools.run(
-      { identifier: "create", name: "write", arguments: { path, content: "const count = 1;\n" } },
+      { id: "create", name: "write", arguments: { path, content: "const count = 1;\n" } },
       signal,
     );
     const result = await tools.run(
       {
-        identifier: "change",
+        id: "change",
         name: "edit",
         arguments: { path, old_text: "count = 1", new_text: "count = 2" },
       },
@@ -43,7 +43,7 @@ describe("workspace edit tool", () => {
     // Act
     const result = tools.run(
       {
-        identifier: "change",
+        id: "change",
         name: "edit",
         arguments: { path, old_text: "repeat", new_text: "change" },
       },

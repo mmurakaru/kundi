@@ -21,7 +21,7 @@ describe("workspace write tool", () => {
     // Act
     const result = tools.run(
       {
-        identifier: "write",
+        id: "write",
         name: "write",
         arguments: { path: "external/nested/file.txt", content: "text" },
       },
