@@ -1,31 +1,66 @@
-import { runAgentLoop, type AgentLoopOptions, type SessionLog } from "@kundi/agent";
+import { runAgentLoop } from "@kundi/agent";
 import { createToolRegistry } from "@kundi/tools";
 import { z } from "zod";
 import { HELP_TEXT } from "./help.ts";
+import type {
+  MockCommandOptions,
+  MockHandler,
+  MockModelResponse,
+  MockTranscriptMessage,
+} from "./mock.types.ts";
 
 const MOCK_MODEL_CALL_LIMIT = 3;
-const SEARCH_CALL_IDENTIFIER = "mock-search";
-const READ_CALL_IDENTIFIER = "mock-read";
+
 const searchResult = z.object({ matches: z.array(z.object({ path: z.string() })) });
 const readResult = z.union([
   z.object({ path: z.string(), content: z.string(), truncated: z.boolean() }),
   z.object({ path: z.string(), entries: z.array(z.string()), truncated: z.boolean() }),
 ]);
 
-type MockTranscriptMessage = Awaited<ReturnType<SessionLog["readMessages"]>>[number];
+const mockRead: MockHandler = {
+  identifier: "mock-read",
+  failureMessage: "The read tool could not read the requested path.",
+  request(path) {
+    return { name: "read", arguments: { path } };
+  },
+  respond(result) {
+    const output = readResult.parse(result);
+    const summary =
+      "content" in output
+        ? `Read ${output.path} (${Buffer.byteLength(output.content)} bytes`
+        : `Listed ${output.path} (${output.entries.length} entries`;
 
-function requestMockTool(call: Parameters<AgentLoopOptions["tools"]["run"]>[0]) {
-  return { kind: "tool_calls", text: "", calls: [call] } as const;
-}
+    return { kind: "completed", text: `${summary}${output.truncated ? ", truncated" : ""}).` };
+  },
+};
+
+const mockSearch: MockHandler = {
+  identifier: "mock-search",
+  failureMessage: "The search tool could not complete the search.",
+  request(pattern) {
+    return { name: "grep", arguments: { pattern } };
+  },
+  respond(result) {
+    const [match] = searchResult.parse(result).matches;
+
+    if (!match) return { kind: "completed", text: "No matches in the scanned files." };
+
+    return requestMockTool(mockRead, match.path);
+  },
+};
+
+const mockHandlers = new Map<string, MockHandler>([
+  ["read", mockRead],
+  ["search", mockSearch],
+]);
+
+const handlersByCall = new Map(
+  [...mockHandlers.values()].map((handler) => [handler.identifier, handler]),
+);
 
 export async function runMockCommand(
   positionals: readonly string[],
-  options: {
-    readonly help?: boolean | undefined;
-    readonly json?: boolean | undefined;
-    readonly model?: string | undefined;
-    readonly provider?: string | undefined;
-  },
+  options: MockCommandOptions,
   signal: AbortSignal,
 ) {
   if (options.help) return { output: HELP_TEXT };
@@ -40,16 +75,13 @@ export async function runMockCommand(
     throw new Error('Pass one quoted prompt to --mock, such as "read package.json".');
   }
 
-  const [, action, target] = /^(read|search)\s+(\S.*)$/s.exec(prompt.trim()) ?? [];
+  const [, action, target] = /^(\S+)\s+(\S.*)$/s.exec(prompt.trim()) ?? [];
+  const handler = action && mockHandlers.get(action);
 
-  if (target === undefined) {
+  if (!handler || target === undefined) {
     throw new Error('The mock model expects "read <path>" or "search <text>".');
   }
 
-  const firstCall =
-    action === "search"
-      ? { identifier: SEARCH_CALL_IDENTIFIER, name: "grep", arguments: { pattern: target } }
-      : { identifier: READ_CALL_IDENTIFIER, name: "read", arguments: { path: target } };
   const tools = await createToolRegistry(process.cwd());
   const transcriptMessages: MockTranscriptMessage[] = [];
   const result = await runAgentLoop({
@@ -69,41 +101,21 @@ export async function runMockCommand(
       async streamResponse({ messages }) {
         const latest = messages.at(-1);
 
-        if (latest?.role === "user") return requestMockTool(firstCall);
+        if (latest?.role === "user") return requestMockTool(handler, target);
 
         if (latest?.role !== "tool") {
           throw new Error("Mock model expected a tool result.");
         }
 
+        const responder = handlersByCall.get(latest.callIdentifier);
+
+        if (!responder) throw new Error("Mock model received an unknown tool result.");
+
         if (latest.result.kind !== "success") {
-          return {
-            kind: "completed",
-            text:
-              latest.callIdentifier === SEARCH_CALL_IDENTIFIER
-                ? "The search tool could not complete the search."
-                : "The read tool could not read the requested path.",
-          };
+          return { kind: "completed", text: responder.failureMessage };
         }
 
-        if (latest.callIdentifier === SEARCH_CALL_IDENTIFIER) {
-          const [match] = searchResult.parse(latest.result.output).matches;
-
-          if (!match) return { kind: "completed", text: "No matches in the scanned files." };
-
-          return requestMockTool({
-            identifier: READ_CALL_IDENTIFIER,
-            name: "read",
-            arguments: { path: match.path },
-          });
-        }
-
-        const output = readResult.parse(latest.result.output);
-        const summary =
-          "content" in output
-            ? `Read ${output.path} (${Buffer.byteLength(output.content)} bytes`
-            : `Listed ${output.path} (${output.entries.length} entries`;
-
-        return { kind: "completed", text: `${summary}${output.truncated ? ", truncated" : ""}).` };
+        return responder.respond(latest.result.output);
       },
     },
     tools,
@@ -146,4 +158,10 @@ export async function runMockCommand(
   rows.push(`Stop: ${result.kind}`);
 
   return { output: `${rows.join("\n")}\n`, result };
+}
+
+function requestMockTool(handler: MockHandler, target: string): MockModelResponse {
+  const call = { identifier: handler.identifier, ...handler.request(target) };
+
+  return { kind: "tool_calls", text: "", calls: [call] };
 }
