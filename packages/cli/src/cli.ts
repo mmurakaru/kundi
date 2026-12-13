@@ -27,7 +27,7 @@ import {
   withLocalAgentSession,
 } from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
-import { runMockCommand } from "./mock.ts";
+import { mockOptions, parseMockOptions, runMockCommand } from "./mock.ts";
 import { providerName, providers } from "./providers/providers.ts";
 
 const MAXIMUM_MODEL_CALLS = 8;
@@ -187,6 +187,7 @@ function parseCommandLine() {
   const { values, positionals, tokens } = parseArgs({
     options: {
       help: { type: "boolean", short: "h" },
+      ...mockOptions,
       json: { type: "boolean" },
       model: { type: "string" },
       last: { type: "boolean" },
@@ -199,7 +200,12 @@ function parseCommandLine() {
   const [command, ...commandArguments] = positionals;
   const isCommand = tokens.find((token) => token.kind !== "option")?.kind === "positional";
 
-  return { command, commandArguments, isCommand, values };
+  const scenarioOptions = parseMockOptions(
+    command === "mock" && isCommand ? commandArguments[0] : undefined,
+    values,
+  );
+
+  return { command, commandArguments, isCommand, values: { ...values, scenarioOptions } };
 }
 
 async function main(signal: AbortSignal): Promise<void> {

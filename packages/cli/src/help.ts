@@ -43,18 +43,27 @@ Options:
 }
 
 export function mockCommandUsage(name: string, command: MockScenario) {
-  return `kundi mock ${name} "<${command.input}>" [--json]`;
+  const flags = Object.entries(command.options ?? {}).map(
+    ([flag, option]) => `[--${flag} "<${option.input}>"]`,
+  );
+
+  return [`kundi mock ${name} "<${command.input}>"`, ...flags, "[--json]"].join(" ");
 }
 
 export function mockCommandHelp(name: string, command: MockScenario) {
+  const options = Object.entries(command.options ?? {}).map(([flag, option]) => {
+    const label = `--${flag} ${option.input.toUpperCase()}`;
+
+    return `      ${label.padEnd(16)}${option.description}`;
+  });
+
   return `${command.description}
 
 Usage:
   ${mockCommandUsage(name, command)}
 
 Options:
-      --json  print the transcript as JSON
-  -h, --help  help for ${name}
+${[...options, "      --json          print the transcript as JSON", `  -h, --help          help for ${name}`].join("\n")}
 `;
 }
 

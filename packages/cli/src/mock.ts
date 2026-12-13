@@ -9,8 +9,9 @@ import type {
   MockTranscriptMessage,
 } from "./mock.types.ts";
 
-const MOCK_MODEL_CALL_LIMIT = 3;
+const MOCK_MODEL_CALL_LIMIT = 4;
 
+const optionValue = z.string().regex(/\S/);
 const searchResult = z.object({ matches: z.array(z.object({ path: z.string() })) });
 const readResult = z.union([
   z.object({ path: z.string(), content: z.string(), truncated: z.boolean() }),
@@ -29,6 +30,20 @@ const mockScenarios = new Map<string, MockScenario>([
       start: mockSearch,
       input: "text",
       description: "Search for literal text and read the first matching file",
+      options: {
+        glob: {
+          type: "string",
+          input: "pattern",
+          description: "search only files matching PATTERN (excludes --path)",
+          valueDescription: "a file pattern",
+        },
+        path: {
+          type: "string",
+          input: "path",
+          description: "search the file or directory at PATH (excludes --glob)",
+          valueDescription: "a file or directory path",
+        },
+      },
     },
   ],
   [
@@ -36,6 +51,39 @@ const mockScenarios = new Map<string, MockScenario>([
     { start: mockGlob, input: "pattern", description: "List file paths matching a pattern" },
   ],
 ]);
+
+export const mockOptions = Object.fromEntries(
+  Array.from(mockScenarios.values()).flatMap(({ options }) => Object.entries(options ?? {})),
+);
+
+export function parseMockOptions(
+  scenario: string | undefined,
+  values: Readonly<Record<string, string | boolean | undefined>>,
+) {
+  const selected = new Map<string, string>();
+
+  for (const [name, option] of Object.entries(mockOptions)) {
+    const value = values[name];
+
+    if (value === undefined) continue;
+
+    if (!scenario || !mockScenarios.get(scenario)?.options?.[name]) {
+      const commands = Array.from(mockScenarios)
+        .filter(([, command]) => command.options?.[name])
+        .map(([command]) => `mock ${command}`);
+
+      throw new Error(`--${name} requires ${commands.join(" or ")}.`);
+    }
+
+    const parsed = optionValue.safeParse(value);
+
+    if (!parsed.success) throw new Error(`--${name} requires ${option.valueDescription}.`);
+
+    selected.set(name, parsed.data);
+  }
+
+  return selected;
+}
 
 function mockRead(path: string): MockStep {
   return {
@@ -53,12 +101,12 @@ function mockRead(path: string): MockStep {
   };
 }
 
-function mockSearch(pattern: string): MockStep {
+function mockGrep(pattern: string, scope?: { path: string } | { paths: string[] }): MockStep {
   return {
     call: {
       identifier: "mock-search",
       name: "grep",
-      arguments: { pattern },
+      arguments: { pattern, ...scope },
     },
     failureMessage: "The search tool could not complete the search.",
     respond(result) {
@@ -78,6 +126,32 @@ function mockGlob(pattern: string): MockStep {
       const noun = paths.length === 1 ? "file" : "files";
 
       return { text: `Found ${paths.length} matching ${noun}${truncated ? " (truncated)" : ""}.` };
+    },
+  };
+}
+
+function mockSearch(text: string, options: ReadonlyMap<string, string>): MockStep {
+  const glob = options.get("glob");
+  const path = options.get("path");
+
+  if (path !== undefined) {
+    if (glob !== undefined) throw new Error("Use either --glob or --path.");
+
+    return mockGrep(text, { path });
+  }
+
+  if (glob === undefined) return mockGrep(text);
+
+  return {
+    ...mockGlob(glob),
+    respond(result) {
+      const { paths, truncated } = globResult.parse(result);
+
+      if (truncated) return { text: "File list truncated. Use a narrower glob." };
+
+      if (paths.length === 0) return { text: "No matching files." };
+
+      return mockGrep(text, { paths });
     },
   };
 }
@@ -107,7 +181,7 @@ export async function runMockCommand(
     throw new Error(`Usage: ${mockCommandUsage(scenario, command)}`);
   }
 
-  let step = command.start(prompt);
+  let step = command.start(prompt, options.scenarioOptions);
   const tools = await createToolRegistry(process.cwd());
   const transcriptMessages: MockTranscriptMessage[] = [];
   const result = await runAgentLoop({
