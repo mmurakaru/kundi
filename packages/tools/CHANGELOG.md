@@ -1,5 +1,13 @@
 # @kundi/tools
 
+## 0.1.0-beta.3
+
+### Patch Changes
+
+- Updated dependencies [1007061]
+- Updated dependencies [3e6b4c2]
+  - @kundi/agent@0.1.0-beta.2
+
 ## 0.1.0-beta.2
 
 ### Minor Changes
