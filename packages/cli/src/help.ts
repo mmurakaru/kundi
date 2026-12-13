@@ -12,6 +12,7 @@ Usage:
   kundi version
   kundi --mock [--json] "read <path>"
   kundi --mock [--json] "search <text>"
+  kundi --mock [--json] "glob <pattern>"
 
 Common commands:
   resume   Continue a saved conversation
@@ -24,7 +25,7 @@ Options:
   -h, --help                help for kundi
       --provider PROVIDER   use PROVIDER for this prompt (openai or xai)
       --model MODEL         use MODEL for this prompt
-      --mock                run an offline read or search and print its transcript
+      --mock                run an offline prompt and print its transcript
       --json                print the mock transcript as JSON
 `;
 

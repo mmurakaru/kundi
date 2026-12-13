@@ -157,6 +157,25 @@ describe("CLI mock run", () => {
     expect(await readdir(stateHome)).toEqual([]);
   });
 
+  it("finds file paths by glob pattern without reading their contents", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await writeFile(join(directory, "guide.md"), "Guide");
+    await writeFile(join(directory, "notes.txt"), "guide.md");
+
+    const { stdout } = await executeFile(process.execPath, [CLI_ENTRY, "--mock", "glob *.md"], {
+      cwd: directory,
+    });
+
+    expect(stdout.split("\n")).toEqual([
+      'Prompt: "glob *.md"',
+      'Tool: glob {"pattern":"*.md"} → {"paths":["guide.md"],"truncated":false}',
+      "Answer: Found 1 matching file.",
+      "Stop: completed",
+      "",
+    ]);
+  });
+
   it("reads the path returned by a workspace search", async () => {
     const directory = await createProviderTestDirectory();
 

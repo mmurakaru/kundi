@@ -16,6 +16,27 @@ const readResult = z.union([
   z.object({ path: z.string(), content: z.string(), truncated: z.boolean() }),
   z.object({ path: z.string(), entries: z.array(z.string()), truncated: z.boolean() }),
 ]);
+const globResult = z.object({
+  paths: z.array(z.string()),
+  truncated: z.boolean(),
+});
+
+const mockGlob: MockHandler = {
+  identifier: "mock-glob",
+  failureMessage: "The glob tool could not find files.",
+  request(pattern) {
+    return { name: "glob", arguments: { pattern } };
+  },
+  respond(result) {
+    const { paths, truncated } = globResult.parse(result);
+    const noun = paths.length === 1 ? "file" : "files";
+
+    return {
+      kind: "completed",
+      text: `Found ${paths.length} matching ${noun}${truncated ? " (truncated)" : ""}.`,
+    };
+  },
+};
 
 const mockRead: MockHandler = {
   identifier: "mock-read",
@@ -52,6 +73,7 @@ const mockSearch: MockHandler = {
 const mockHandlers = new Map<string, MockHandler>([
   ["read", mockRead],
   ["search", mockSearch],
+  ["glob", mockGlob],
 ]);
 
 const handlersByCall = new Map(
@@ -79,7 +101,7 @@ export async function runMockCommand(
   const handler = action && mockHandlers.get(action);
 
   if (!handler || target === undefined) {
-    throw new Error('The mock model expects "read <path>" or "search <text>".');
+    throw new Error('The mock model expects "read <path>", "search <text>" or "glob <pattern>".');
   }
 
   const tools = await createToolRegistry(process.cwd());

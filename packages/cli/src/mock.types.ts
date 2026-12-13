@@ -1,6 +1,5 @@
-import type { AgentLoopOptions, SessionLog } from "@kundi/agent";
+import type { AgentLoopOptions, AgentToolCall, SessionLog } from "@kundi/agent";
 
-type MockToolCall = Parameters<AgentLoopOptions["tools"]["run"]>[0];
 type MockToolOutput = Awaited<ReturnType<AgentLoopOptions["tools"]["run"]>>;
 
 export type MockTranscriptMessage = Awaited<ReturnType<SessionLog["readMessages"]>>[number];
@@ -10,7 +9,7 @@ export type MockModelResponse = Awaited<ReturnType<AgentLoopOptions["model"]["st
 export type MockHandler = {
   readonly identifier: string;
   readonly failureMessage: string;
-  request(target: string): Omit<MockToolCall, "identifier">;
+  request(target: string): Omit<AgentToolCall, "identifier">;
   respond(output: MockToolOutput): MockModelResponse;
 };
 
