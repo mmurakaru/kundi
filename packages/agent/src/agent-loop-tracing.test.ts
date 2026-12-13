@@ -5,6 +5,27 @@ import { runTracedAgentLoop } from "./agent-loop-tracing.ts";
 import type { AgentTraceRecord, TracedAgentSessionEvent } from "./agent-loop-tracing.types.ts";
 
 describe(runTracedAgentLoop, () => {
+  it("propagates an asynchronous trace failure without publishing twice", async () => {
+    const { options } = createTracedContext();
+    const error = new Error("Trace write failed");
+    const publishTrace = vi.fn<() => Promise<void>>().mockRejectedValue(error);
+
+    await expect(runTracedAgentLoop({ ...options, publishTrace })).rejects.toBe(error);
+    expect(publishTrace).toHaveBeenCalledOnce();
+  });
+
+  it("preserves both errors when the session and trace writes fail", async () => {
+    const { options } = createTracedContext();
+    const sessionError = new Error("Session write failed");
+    const traceError = new Error("Trace write failed");
+
+    vi.spyOn(options.sessionLog, "append").mockRejectedValue(sessionError);
+
+    await expect(
+      runTracedAgentLoop({ ...options, publishTrace: () => Promise.reject(traceError) }),
+    ).rejects.toMatchObject({ errors: [sessionError, traceError] });
+  });
+
   it("publishes only the root span when cancelled before the first model call", async () => {
     const { options, publishTrace } = createTracedContext();
 
