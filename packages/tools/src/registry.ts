@@ -1,9 +1,11 @@
 import { realpath } from "node:fs/promises";
+import { createEditTool } from "./edit.ts";
+import { createGlobTool } from "./glob.ts";
+import { createGrepTool } from "./grep.ts";
 import { createReadTool } from "./read.ts";
-import { createEditTool, createWriteTool } from "./edit.ts";
-import { createGlobTool, createGrepTool } from "./search.ts";
 import { createShellTool, type ShellApproval } from "./shell.ts";
 import type { ToolDefinition, ToolHandler } from "./tool-definition.types.ts";
+import { createWriteTool } from "./write.ts";
 
 export type { ShellApproval, ToolDefinition };
 
