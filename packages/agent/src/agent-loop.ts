@@ -16,6 +16,7 @@ export type {
   AgentLoopOptions,
   AgentLoopResult,
   AgentModelFailure,
+  AgentToolCall,
   SessionLog,
 } from "./agent-loop.types.ts";
 

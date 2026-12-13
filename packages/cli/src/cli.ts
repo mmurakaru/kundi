@@ -27,7 +27,7 @@ import {
   withLocalAgentSession,
 } from "./local-agent-session.ts";
 import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "./local-files.ts";
-import { runMockCommand } from "./mock.ts";
+import { mockOptions, parseMockOptions, runMockCommand } from "./mock.ts";
 import { providerName, providers } from "./providers/providers.ts";
 
 const MAXIMUM_MODEL_CALLS = 8;
@@ -35,7 +35,6 @@ const MAXIMUM_MODEL_CALLS = 8;
 type CommandOptions = {
   readonly help?: boolean | undefined;
   readonly last?: boolean | undefined;
-  readonly mock?: boolean | undefined;
   readonly provider?: string | undefined;
   readonly model?: string | undefined;
 };
@@ -184,13 +183,13 @@ function throwIfAgentRunStopped(loopResult: AgentLoopResult, signal: AbortSignal
   if (loopResult.kind === "cancelled") signal.throwIfAborted();
 }
 
-async function main(signal: AbortSignal): Promise<void> {
+function parseCommandLine() {
   const { values, positionals, tokens } = parseArgs({
     options: {
       help: { type: "boolean", short: "h" },
+      ...mockOptions,
       json: { type: "boolean" },
       model: { type: "string" },
-      mock: { type: "boolean" },
       last: { type: "boolean" },
       provider: { type: "string" },
     },
@@ -201,7 +200,28 @@ async function main(signal: AbortSignal): Promise<void> {
   const [command, ...commandArguments] = positionals;
   const isCommand = tokens.find((token) => token.kind !== "option")?.kind === "positional";
 
-  if (values.json && !values.mock) throw new Error("--json requires --mock.");
+  const scenarioOptions = parseMockOptions(
+    command === "mock" && isCommand ? commandArguments[0] : undefined,
+    values,
+  );
+
+  return { command, commandArguments, isCommand, values: { ...values, scenarioOptions } };
+}
+
+async function main(signal: AbortSignal): Promise<void> {
+  const { command, commandArguments, isCommand, values } = parseCommandLine();
+
+  if (command === "mock" && isCommand) {
+    const { output, result } = await runMockCommand(commandArguments, values, signal);
+
+    stdout.write(stdout.isTTY ? escapeTerminalControls(output) : output);
+
+    if (result) throwIfAgentRunStopped(result, signal);
+
+    return;
+  }
+
+  if (values.json) throw new Error("--json requires the mock command.");
 
   if (command === "resume" && isCommand) {
     await resumeSession(commandArguments, values, signal);
@@ -210,16 +230,6 @@ async function main(signal: AbortSignal): Promise<void> {
   }
 
   if (values.last) throw new Error(`Usage: ${RESUME_USAGE}`);
-
-  if (values.mock) {
-    const { output, result } = await runMockCommand(positionals, values, signal);
-
-    stdout.write(stdout.isTTY ? escapeTerminalControls(output) : output);
-
-    if (result) throwIfAgentRunStopped(result, signal);
-
-    return;
-  }
 
   if (command === "version" && isCommand) {
     showCliVersion(commandArguments, values);
@@ -271,13 +281,7 @@ async function resumeSession(
   const [first, second, ...extra] = commandArguments;
   const prompt = options.last ? first : second;
 
-  if (
-    options.mock ||
-    !first ||
-    !prompt?.trim() ||
-    extra.length ||
-    (options.last && second !== undefined)
-  )
+  if (!first || !prompt?.trim() || extra.length || (options.last && second !== undefined))
     throw new Error(`Usage: ${RESUME_USAGE}`);
 
   const selection: SessionSelection = options.last

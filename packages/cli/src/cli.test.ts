@@ -98,13 +98,13 @@ describe("CLI mock run", () => {
     await writeFile(join(directory, "example.txt"), content);
     const { stdout, stderr } = await executeFile(
       process.execPath,
-      [CLI_ENTRY, "--mock", "read example.txt", "--json"],
+      [CLI_ENTRY, "mock", "read", "example.txt", "--json"],
       { cwd: directory },
     );
 
     expect(JSON.parse(stdout)).toMatchObject({
       messages: [
-        { role: "user", text: "read example.txt" },
+        { role: "user", text: "example.txt" },
         { role: "assistant", toolCalls: [{ name: "read", arguments: { path: "example.txt" } }] },
         { role: "tool", result: { kind: "success", output: { content } } },
         { role: "assistant", text: expect.stringContaining("Read example.txt") },
@@ -114,11 +114,103 @@ describe("CLI mock run", () => {
     expect(stderr).toBe("");
   });
 
+  it("lists mock commands and shows options for the selected command", async () => {
+    const group = await executeFile(process.execPath, [CLI_ENTRY, "mock", "--help"]);
+    const search = await executeFile(process.execPath, [CLI_ENTRY, "mock", "search", "--help"]);
+    const read = await executeFile(process.execPath, [CLI_ENTRY, "mock", "read", "--help"]);
+
+    expect(read.stdout).not.toContain("--glob");
+    expect(group.stdout).toContain("kundi mock [command] [options]");
+    expect(group.stdout).toContain("search");
+    expect(search.stdout).toContain(
+      'kundi mock search "<text>" [--glob "<pattern>"] [--path "<path>"] [--json]',
+    );
+    expect(search.stdout).toContain("--glob PATTERN");
+    expect(search.stdout).toContain("--path PATH");
+  });
+
+  it("rejects conflicting search filters", async () => {
+    await expect(
+      executeFile(process.execPath, [
+        CLI_ENTRY,
+        "mock",
+        "search",
+        "hello",
+        "--path",
+        "src",
+        "--glob",
+        "*.ts",
+      ]),
+    ).rejects.toMatchObject({ code: 1, stderr: "kundi: Use either --glob or --path.\n" });
+  });
+
+  it.each(["docs", "docs/guide.md"])("restricts the search to %s", async (path) => {
+    const directory = await createProviderTestDirectory();
+
+    await mkdir(join(directory, "docs"));
+    await writeFile(join(directory, "outside.md"), "needle");
+    await writeFile(join(directory, "docs", "guide.md"), "needle");
+
+    const { stdout } = await executeFile(
+      process.execPath,
+      [CLI_ENTRY, "mock", "search", "needle", "--path", path, "--json"],
+      { cwd: directory },
+    );
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      messages: [
+        { role: "user" },
+        { toolCalls: [{ name: "grep", arguments: { pattern: "needle", path } }] },
+        { result: { output: { matches: [{ path: "docs/guide.md" }] } } },
+        { toolCalls: [{ name: "read", arguments: { path: "docs/guide.md" } }] },
+        { result: { output: { content: "needle" } } },
+        { text: expect.stringContaining("Read docs/guide.md") },
+      ],
+      result: { kind: "completed" },
+    });
+  });
+
+  it.each([["mock", "read", "README.md"], ["Hello"]])(
+    "rejects a glob filter outside mock search for %s",
+    async (...command) => {
+      await expect(
+        executeFile(process.execPath, [CLI_ENTRY, ...command, "--glob", "*.md"]),
+      ).rejects.toMatchObject({ code: 1, stderr: "kundi: --glob requires mock search.\n" });
+    },
+  );
+
+  it("rejects a blank glob pattern", async () => {
+    await expect(
+      executeFile(process.execPath, [CLI_ENTRY, "mock", "search", "hello", "--glob", "  "]),
+    ).rejects.toMatchObject({ code: 1, stderr: "kundi: --glob requires a file pattern.\n" });
+  });
+
+  it("requires a separate scenario and input", async () => {
+    await expect(
+      executeFile(process.execPath, [CLI_ENTRY, "mock", "read README.md"]),
+    ).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("Usage: kundi mock"),
+    });
+  });
+
+  it("keeps glob expressions in the search text literal", async () => {
+    const directory = await createProviderTestDirectory();
+    const text = "hello in **/*.md";
+
+    await writeFile(join(directory, "notes.txt"), text);
+    const { stdout } = await executeFile(process.execPath, [CLI_ENTRY, "mock", "search", text], {
+      cwd: directory,
+    });
+
+    expect(stdout).toContain("Answer: Read notes.txt");
+  });
+
   it("requires mock mode for JSON output", async () => {
     await expect(
       executeFile(process.execPath, [CLI_ENTRY, "--json", "Hello"]),
     ).rejects.toMatchObject({
-      stderr: "kundi: --json requires --mock.\n",
+      stderr: "kundi: --json requires the mock command.\n",
     });
   });
 
@@ -135,7 +227,7 @@ describe("CLI mock run", () => {
 
     const result = await executeFile(
       process.execPath,
-      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock", "read example.txt"],
+      ["--import", CLI_TRANSPORT, CLI_ENTRY, "mock", "read", "example.txt"],
       {
         cwd: directory,
         env: {
@@ -148,13 +240,87 @@ describe("CLI mock run", () => {
     );
 
     expect(result.stdout).toBe(
-      'Prompt: "read example.txt"\n' +
+      'Prompt: "example.txt"\n' +
         'Tool: read {"path":"example.txt"} → {"path":"example.txt","content":"hello world\\n","truncated":false}\n' +
         "Answer: Read example.txt (12 bytes).\n" +
         "Stop: completed\n",
     );
     expect(result.stderr).toBe("");
     expect(await readdir(stateHome)).toEqual([]);
+  });
+
+  it("finds file paths by glob pattern without reading their contents", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await writeFile(join(directory, "guide.md"), "Guide");
+    await writeFile(join(directory, "notes.txt"), "guide.md");
+
+    const { stdout } = await executeFile(process.execPath, [CLI_ENTRY, "mock", "glob", "*.md"], {
+      cwd: directory,
+    });
+
+    expect(stdout.split("\n")).toEqual([
+      'Prompt: "*.md"',
+      'Tool: glob {"pattern":"*.md"} → {"paths":["guide.md"],"truncated":false}',
+      "Answer: Found 1 matching file.",
+      "Stop: completed",
+      "",
+    ]);
+  });
+
+  it("reports truncated glob results in the JSON transcript", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await Promise.all(
+      Array.from({ length: 101 }, (_, index) => writeFile(join(directory, `${index}.md`), "")),
+    );
+
+    const { stdout } = await executeFile(
+      process.execPath,
+      [CLI_ENTRY, "mock", "glob", "*.md", "--json"],
+      { cwd: directory },
+    );
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      messages: [
+        { role: "user" },
+        { toolCalls: [{ name: "glob" }] },
+        { result: { output: { paths: { length: 100 }, truncated: true } } },
+        { text: "Found 100 matching files (truncated)." },
+      ],
+      result: { kind: "completed" },
+    });
+  });
+
+  it("searches only the paths returned by glob and reads the first content match", async () => {
+    const directory = await createProviderTestDirectory();
+
+    await mkdir(join(directory, "docs"));
+    await writeFile(join(directory, "other.txt"), "needle");
+    await writeFile(join(directory, "about.ts"), "unrelated");
+    await writeFile(join(directory, "docs", "guide.ts"), "needle");
+
+    const { stdout } = await executeFile(
+      process.execPath,
+      [CLI_ENTRY, "mock", "search", "needle", "--glob", "**/*.ts", "--json"],
+      { cwd: directory },
+    );
+
+    const paths = ["about.ts", "docs/guide.ts"];
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      messages: [
+        { role: "user" },
+        { toolCalls: [{ name: "glob", arguments: { pattern: "**/*.ts" } }] },
+        { result: { output: { paths } } },
+        { toolCalls: [{ name: "grep", arguments: { pattern: "needle", paths } }] },
+        { result: { output: { matches: [{ path: "docs/guide.ts" }] } } },
+        { toolCalls: [{ name: "read", arguments: { path: "docs/guide.ts" } }] },
+        { result: { output: { content: "needle" } } },
+        { text: expect.stringContaining("Read docs/guide.ts") },
+      ],
+      result: { kind: "completed" },
+    });
   });
 
   it("reads the path returned by a workspace search", async () => {
@@ -165,7 +331,7 @@ describe("CLI mock run", () => {
 
     const result = await executeFile(
       process.execPath,
-      ["--import", CLI_TRANSPORT, CLI_ENTRY, "--mock", "search needle-42"],
+      ["--import", CLI_TRANSPORT, CLI_ENTRY, "mock", "search", "needle-42"],
       {
         cwd: directory,
         env: { ...process.env, KUNDI_TEST_TRANSPORT_MODE: "disabled" },
@@ -173,7 +339,7 @@ describe("CLI mock run", () => {
     );
 
     expect(result.stdout.split("\n")).toEqual([
-      'Prompt: "search needle-42"',
+      'Prompt: "needle-42"',
       'Tool: grep {"pattern":"needle-42"} → {"matches":[{"path":"guide.txt","line":1,"text":"The workspace marker is needle-42."}],"truncated":false}',
       'Tool: read {"path":"guide.txt"} → {"path":"guide.txt","content":"The workspace marker is needle-42.\\n","truncated":false}',
       "Answer: Read guide.txt (35 bytes).",

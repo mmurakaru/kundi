@@ -1,3 +1,5 @@
+import type { MockScenario } from "./mock.types.ts";
+
 export const RESUME_USAGE = 'kundi resume (--last | <session-id>) "prompt"';
 export const MODELS_USAGE = "kundi models [--provider <openai|xai>]";
 export const SET_PROVIDER_USAGE = "kundi config set provider <openai|xai>";
@@ -10,8 +12,7 @@ Usage:
   kundi config [command] [options]
   ${MODELS_USAGE}
   kundi version
-  kundi --mock [--json] "read <path>"
-  kundi --mock [--json] "search <text>"
+  kundi mock [command] [options]
 
 Common commands:
   resume   Continue a saved conversation
@@ -19,14 +20,52 @@ Common commands:
   config   Manage configuration
   models   List available models
   version  Print version information
+  mock     Run a scenario with a mock model
 
 Options:
   -h, --help                help for kundi
       --provider PROVIDER   use PROVIDER for this prompt (openai or xai)
       --model MODEL         use MODEL for this prompt
-      --mock                run an offline read or search and print its transcript
-      --json                print the mock transcript as JSON
 `;
+
+export function mockHelp(scenarios: ReadonlyMap<string, { description: string }>) {
+  return `Run a scenario with a mock model
+
+Usage:
+  kundi mock [command] [options]
+
+Commands:
+${Array.from(scenarios, ([name, command]) => `  ${name.padEnd(9)}${command.description}`).join("\n")}
+
+Options:
+  -h, --help  help for mock
+`;
+}
+
+export function mockCommandUsage(name: string, command: MockScenario) {
+  const flags = Object.entries(command.options ?? {}).map(
+    ([flag, option]) => `[--${flag} "<${option.input}>"]`,
+  );
+
+  return [`kundi mock ${name} "<${command.input}>"`, ...flags, "[--json]"].join(" ");
+}
+
+export function mockCommandHelp(name: string, command: MockScenario) {
+  const options = Object.entries(command.options ?? {}).map(([flag, option]) => {
+    const label = `--${flag} ${option.input.toUpperCase()}`;
+
+    return `      ${label.padEnd(16)}${option.description}`;
+  });
+
+  return `${command.description}
+
+Usage:
+  ${mockCommandUsage(name, command)}
+
+Options:
+${[...options, "      --json          print the transcript as JSON", `  -h, --help          help for ${name}`].join("\n")}
+`;
+}
 
 export const CONFIG_HELP_TEXT = `Manage configuration
 
