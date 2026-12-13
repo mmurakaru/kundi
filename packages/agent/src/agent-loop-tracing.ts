@@ -1,16 +1,17 @@
+import { randomInt } from "node:crypto";
 import { type AgentLoopResult, runAgentLoop } from "./agent-loop.ts";
 import type { AgentOperationSpan, TracedAgentLoopOptions } from "./agent-loop-tracing.types.ts";
 
-const SPAN_ID_BYTES = 8;
+const UINT32_RANGE = 2 ** 32;
+const spanIdBuffer = Buffer.alloc(8);
 
 function createSpanId(): string {
-  const bytes = new Uint8Array(SPAN_ID_BYTES);
-
   do {
-    crypto.getRandomValues(bytes);
-  } while (bytes.every((byte) => byte === 0));
+    spanIdBuffer.writeUInt32BE(randomInt(UINT32_RANGE), 0);
+    spanIdBuffer.writeUInt32BE(randomInt(UINT32_RANGE), 4);
+  } while (spanIdBuffer.readBigUInt64BE() === 0n);
 
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return spanIdBuffer.toString("hex");
 }
 
 export async function runTracedAgentLoop(
