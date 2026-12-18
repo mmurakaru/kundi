@@ -1,5 +1,11 @@
 # @kundi/cli
 
+## 0.1.0-beta.8
+
+### Patch Changes
+
+- fe575c7: Update `jose` to 6.3.1 for OpenAI token verification.
+
 ## 0.1.0-beta.7
 
 ### Minor Changes
