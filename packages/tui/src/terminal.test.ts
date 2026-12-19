@@ -233,3 +233,42 @@ it("cancels a pending approval before readline finishes decoding Escape", async 
     await running;
   }
 });
+
+it("scrolls by line and page without editing the draft", async () => {
+  const terminal = createTerminal();
+  const controller = new AbortController();
+  const submit = vi.fn(async () => {});
+  const options = {
+    ...terminal.options,
+    signal: controller.signal,
+    history: ["one\ntwo\nthree\nfour\nfive\nsix"],
+    submit,
+  };
+
+  terminal.stdout.rows = 6;
+  const running = startTerminal(options, presentation, undefined, terminal);
+
+  async function scroll(keys: string, firstLine: string) {
+    terminal.stdout.write.mockClear();
+    terminal.stdin.write(keys);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(terminal.stdout.write).toHaveBeenCalledWith(
+      expect.stringContaining("\x1b[1;3H\x1b[2K" + firstLine),
+    );
+  }
+
+  try {
+    await vi.waitFor(() => expect(terminal.stdin.isRaw).toBe(true));
+    terminal.stdin.write("draft");
+    await scroll("\x1b[A\x1b[A", "three");
+    await scroll("\x1b[5~", "one");
+    await scroll("\x1bOB", "two");
+    await scroll("\x1b[6~", "four");
+    await scroll("\x1b[B", "five");
+    terminal.stdin.write("\r");
+    expect(submit).toHaveBeenCalledWith("draft", expect.anything());
+  } finally {
+    controller.abort();
+    await running;
+  }
+});

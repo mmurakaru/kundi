@@ -33,12 +33,11 @@ function layoutInput(state: ScreenState, width: number, height: number) {
 function visibleTranscript(state: ScreenState, history: string[], width: number, height: number) {
   const stream = state.streaming ? wrapText(state.streaming, width).lines : [];
   const totalRows = history.length + stream.length;
-  const maximumScroll = Math.max(0, totalRows - height);
-
-  const scroll = Math.min(maximumScroll, Math.max(0, state.scroll));
-
-  const end = totalRows - scroll;
-  const start = Math.max(0, end - height);
+  const maximum = Math.max(0, totalRows - height);
+  const { scroll } = state;
+  const following = scroll.position === scroll.maximum;
+  const start = following ? maximum : Math.min(scroll.position, maximum);
+  const end = start + height;
   const lines = history.slice(start, end);
 
   if (end > history.length) {
@@ -47,7 +46,7 @@ function visibleTranscript(state: ScreenState, history: string[], width: number,
     lines.push(...stream.slice(streamStart, end - history.length));
   }
 
-  return { lines, scroll };
+  return { lines, scroll: { position: start, maximum, page: Math.max(1, height - 1) } };
 }
 
 function isText(entry: TranscriptEntry): entry is string {

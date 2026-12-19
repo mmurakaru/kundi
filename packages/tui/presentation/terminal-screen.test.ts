@@ -32,12 +32,20 @@ describe("terminal screen", () => {
     state.history.push("first", "second");
     state.streaming = "a\nb\nc\nd";
 
-    const visible = () => render(state, 40, 6).frame.slice(0, 3);
+    const visible = () => {
+      const { frame, scroll } = render(state, 40, 6);
+
+      state.scroll = scroll;
+
+      return frame.slice(0, 3);
+    };
 
     expect(visible()).toEqual(["b", "c", "d"]);
-    state.scroll = 3;
+    state.scroll.position = 2;
     expect(visible()).toEqual(["second", "", "a"]);
-    state.scroll = 100;
+    state.streaming += "\ne\nf";
+    expect(visible()).toEqual(["second", "", "a"]);
+    state.scroll.position = 0;
     expect(visible()).toEqual(["first", "", "second"]);
   });
 

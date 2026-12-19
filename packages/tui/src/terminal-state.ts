@@ -30,7 +30,7 @@ export function createScreenState(
     streaming: "",
     approval: "",
     approvalVisible: false,
-    scroll: 0,
+    scroll: { position: 0, maximum: 0, page: 1 },
   };
 }
 

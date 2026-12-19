@@ -253,7 +253,7 @@ function createSession(
     const { signal } = active;
 
     screen.history.push({ prompt });
-    screen.scroll = 0;
+    screen.scroll.position = screen.scroll.maximum;
     screen.prompt = emptyPrompt;
     stdout.write(status.report("working"));
     display.drawInput();
@@ -326,13 +326,24 @@ function createSession(
       return;
     }
 
-    if (key.name === "pageup" || key.name === "pagedown") {
-      const page = Math.max(1, stdout.rows - 6);
+    const { scroll } = screen;
 
-      screen.scroll += key.name === "pageup" ? page : -page;
-    } else {
-      screen.scroll = 0;
-      screen.prompt = editPrompt(screen.prompt, character, key);
+    switch (key.name) {
+      case "up":
+        scroll.position = Math.max(0, scroll.position - 1);
+        break;
+      case "down":
+        scroll.position = Math.min(scroll.maximum, scroll.position + 1);
+        break;
+      case "pageup":
+        scroll.position = Math.max(0, scroll.position - scroll.page);
+        break;
+      case "pagedown":
+        scroll.position = Math.min(scroll.maximum, scroll.position + scroll.page);
+        break;
+      default:
+        scroll.position = scroll.maximum;
+        screen.prompt = editPrompt(screen.prompt, character, key);
     }
 
     display.drawInput();
