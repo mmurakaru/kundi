@@ -1,4 +1,5 @@
 import { stdout } from "node:process";
+import { fileURLToPath } from "node:url";
 import { runTerminal, type TerminalTurn } from "@kundi/tui";
 import type { CommandContext } from "./command.types.ts";
 import { readConfiguration } from "./configuration.ts";
@@ -7,6 +8,18 @@ import type { SessionSelection } from "./local-agent-session.ts";
 import { parseProviderName, providerDefaults } from "./providers/defaults.ts";
 
 const loadRuntime = () => import("./agent-runtime.ts");
+const loadChildProcess = () => import("node:child_process");
+
+async function playStartupSound() {
+  if (process.platform !== "darwin" || process.env["KUNDI_SOUND"] === "0") return;
+
+  const { spawn } = await loadChildProcess();
+  const sound = fileURLToPath(new URL("../sounds/loading.caf", import.meta.url));
+  const player = spawn("/usr/bin/afplay", ["--rate", "1.2", sound], { stdio: "ignore" });
+
+  player.once("error", () => {});
+  player.unref();
+}
 
 async function readTranscript(selection: SessionSelection, requestedProvider?: string) {
   const { loadTranscript } = await loadRuntime();
@@ -66,6 +79,9 @@ export async function runProviderPrompt(
   await runTerminal({
     directoryLabel: () => directoryLabel(directory),
     history: previous?.history ?? [],
+    onReady() {
+      void playStartupSound().catch(() => undefined);
+    },
     onExit() {
       if (current?.kind === "resume") stdout.write(`kundi resume ${current.sessionId}\n`);
     },

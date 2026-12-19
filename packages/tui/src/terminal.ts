@@ -18,6 +18,7 @@ import type {
 } from "./terminal.types.ts";
 
 const STREAM_FRAME_INTERVAL = 16;
+const READY_DELAY = 2;
 const APPROVAL_QUIET_TIME = 100;
 
 export async function startTerminal(
@@ -40,6 +41,7 @@ export async function startTerminal(
   const session = createSession(options, screen, display, status, stdout);
   const input = createTerminalInput(session);
   const wasRaw = stdin.isRaw;
+  let readyTimer: NodeJS.Timeout | undefined;
 
   try {
     stdin.setRawMode(true);
@@ -54,11 +56,14 @@ export async function startTerminal(
     stdout.write(status.start() + ENTER_SCREEN);
     display.resize();
 
+    if (options.onReady) readyTimer = setTimeout(options.onReady, READY_DELAY);
+
     await subscribe?.(display.updatePresentation);
     await session.closed;
 
     if (renderError) throw renderError;
   } finally {
+    clearTimeout(readyTimer);
     session.close();
     stdin.off("data", input.read);
     stdin.off("end", session.close);

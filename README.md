@@ -24,6 +24,8 @@ Start an interactive session.
 kundi
 ```
 
+On macOS, set `KUNDI_SOUND=0` to mute the startup sound.
+
 Run a prompt.
 
 ```bash

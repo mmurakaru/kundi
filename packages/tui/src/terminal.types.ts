@@ -30,6 +30,7 @@ export type TerminalTurn = {
 export type DirectoryLabel = { path: string; branch: string };
 
 export type TerminalOptions = {
+  onReady?: () => void;
   onExit?: () => void;
   history?: string[];
   directoryLabel: () => Promise<DirectoryLabel>;

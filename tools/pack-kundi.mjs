@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { rolldown } from "rolldown";
@@ -47,6 +47,9 @@ try {
     await bundle.close();
   }
   await chmod(executable, CLI_EXECUTABLE_MODE);
+  await cp(new URL("../packages/cli/sounds/", import.meta.url), join(packageDirectory, "sounds"), {
+    recursive: true,
+  });
   await copyFile(new URL("../README.md", import.meta.url), join(packageDirectory, "README.md"));
 
   const packageManifest = {
