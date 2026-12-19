@@ -37,7 +37,12 @@ try {
   });
 
   try {
-    await bundle.write({ file: executable, format: "esm" });
+    await bundle.write({
+      dir: packageDirectory,
+      entryFileNames: "kundi.mjs",
+      chunkFileNames: "chunks/[name]-[hash].mjs",
+      format: "esm",
+    });
   } finally {
     await bundle.close();
   }

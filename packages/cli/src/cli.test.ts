@@ -351,6 +351,22 @@ describe("CLI mock run", () => {
 });
 
 describe("CLI provider selection", () => {
+  it.each([{ provider: "constructor" }, { models: { openai: "" } }, { models: [] }])(
+    "rejects invalid saved settings before selecting a model: %j",
+    async (settings) => {
+      const directory = await createProviderTestDirectory();
+
+      await mkdir(join(directory, "kundi"));
+      await writeFile(join(directory, "kundi", "config.json"), JSON.stringify(settings));
+
+      await expect(
+        executeFile(process.execPath, [CLI_ENTRY, "models"], {
+          env: { ...process.env, XDG_CONFIG_HOME: directory, XDG_STATE_HOME: directory },
+        }),
+      ).rejects.toMatchObject({ code: 1, stderr: "kundi: Invalid Kundi configuration.\n" });
+    },
+  );
+
   it("uses the last successful login for bare prompts and keeps overrides local to one run", async () => {
     // Arrange
     await savedChatGPTAccount(Date.now() + 3_600_000);

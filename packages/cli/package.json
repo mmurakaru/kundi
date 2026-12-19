@@ -12,6 +12,7 @@
   "dependencies": {
     "@kundi/agent": "workspace:*",
     "@kundi/tools": "workspace:*",
+    "@kundi/tui": "workspace:*",
     "jose": "6.3.1",
     "openai": "7.71.0",
     "proper-lockfile": "4.1.2",

@@ -1,0 +1,157 @@
+import { stderr, stdin, stdout } from "node:process";
+import { createInterface } from "node:readline/promises";
+import type { AgentMessage } from "@kundi/agent";
+import { runTracedAgentLoop } from "@kundi/agent/traced";
+import type { TracedAgentLoopOptions } from "@kundi/agent/traced/types";
+import { createToolRegistry, type ShellApproval } from "@kundi/tools";
+import { escapeTerminalControls, type TerminalTurn } from "@kundi/tui";
+import { throwIfAgentRunStopped } from "./agent-result.ts";
+import {
+  withLocalAgentSession,
+  type LocalAgentSession,
+  type SessionSelection,
+} from "./local-agent-session.ts";
+import { providers } from "./providers/providers.ts";
+import type { ReasoningOptions } from "./providers/responses-model.ts";
+import type { SessionOrigin } from "./session-history.ts";
+
+function checkProvider(provider: string, requested: string | undefined) {
+  if (requested && requested !== provider)
+    throw new Error(`This session uses ${provider}. Cannot resume with ${requested}.`);
+}
+
+export async function loadTranscript(selection: SessionSelection, requested: string | undefined) {
+  return withLocalAgentSession(selection, async ({ header, log }) => {
+    checkProvider(header.provider, requested);
+
+    const history = (await log.readMessages()).flatMap(transcriptEntries).filter(Boolean);
+
+    return { header, history };
+  });
+}
+
+type TurnOptions = {
+  selection: SessionSelection | undefined;
+  origin: SessionOrigin;
+  requestedProvider: string | undefined;
+  selectModel: (savedModel: string) => string | undefined;
+  effort: ReasoningOptions["effort"];
+  signal: AbortSignal;
+  interrupt: () => void;
+  onSession: (sessionId: string) => void;
+};
+
+export async function runTurn(text: string, turn: TerminalTurn | undefined, options: TurnOptions) {
+  const { selection, origin, requestedProvider, selectModel, effort, interrupt } = options;
+  const runSignal = turn?.signal ?? options.signal;
+
+  runSignal.throwIfAborted();
+  await withLocalAgentSession(selection ?? { kind: "new", origin }, async (session) => {
+    const { provider } = session.header;
+
+    checkProvider(provider, requestedProvider);
+
+    const approval: ShellApproval | undefined = turn
+      ? (request, approvalSignal) =>
+          turn.confirm("Run shell command? " + JSON.stringify(request), approvalSignal)
+      : stdin.isTTY && stderr.isTTY
+        ? shellApproval(interrupt)
+        : undefined;
+    const tools = await createToolRegistry(process.cwd(), approval);
+    const model = await providers[provider].model(
+      selectModel(session.header.model),
+      runSignal,
+      tools.definitions,
+      turn ? { effort, onEffort: turn.onEffort } : undefined,
+    );
+
+    try {
+      await runPrompt(session, text, model, tools, runSignal, turn);
+    } finally {
+      if (turn && (await session.log.readMessages()).length)
+        options.onSession(session.header.sessionId);
+    }
+  });
+}
+
+function shellApproval(interrupt: () => void): ShellApproval {
+  return async ({ command, directory }, signal) => {
+    const terminal = createInterface({ input: stdin, output: stderr });
+    const closed = new AbortController();
+
+    const closeApproval = () => closed.abort();
+
+    const request = escapeTerminalControls(JSON.stringify({ directory, command }));
+
+    terminal.once("close", closeApproval);
+    terminal.on("SIGINT", interrupt);
+
+    try {
+      const answer = await terminal.question(`\nRun shell command? ${request} [y/N] `, {
+        signal: AbortSignal.any([signal, closed.signal]),
+      });
+
+      return answer.trim().toLowerCase() === "y";
+    } catch (error) {
+      if (closed.signal.aborted && !signal.aborted) return false;
+
+      throw error;
+    } finally {
+      terminal.removeListener("close", closeApproval);
+      terminal.removeListener("SIGINT", interrupt);
+      terminal.close();
+    }
+  };
+}
+
+function transcriptEntries(message: AgentMessage): string[] {
+  switch (message.role) {
+    case "user":
+      return [message.text];
+    case "assistant":
+      return [message.text, ...message.toolCalls.map((call) => call.name)];
+    case "tool":
+      return message.result.kind === "success" ? [] : [message.result.message];
+  }
+}
+
+async function runPrompt(
+  session: LocalAgentSession,
+  prompt: string,
+  model: TracedAgentLoopOptions["model"],
+  tools: TracedAgentLoopOptions["tools"],
+  signal: AbortSignal,
+  turn?: TerminalTurn,
+) {
+  let wroteText = false;
+  const loopResult = await runTracedAgentLoop({
+    prompt,
+    signal,
+    model,
+    tools,
+    sessionLog: turn
+      ? {
+          ...session.log,
+          async append(event) {
+            await session.log.append(event);
+
+            if (event.kind !== "message_added") return;
+
+            if (event.message.role !== "user")
+              for (const entry of transcriptEntries(event.message)) turn.onMessage(entry);
+          },
+        }
+      : session.log,
+    publishTrace: session.writeTrace,
+    onText(text) {
+      if (turn) return turn.onText(text);
+
+      wroteText = true;
+      stdout.write(stdout.isTTY ? escapeTerminalControls(text) : text);
+    },
+  }).finally(() => {
+    if (wroteText) stdout.write("\n");
+  });
+
+  throwIfAgentRunStopped(loopResult, signal);
+}

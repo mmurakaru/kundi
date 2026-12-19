@@ -163,7 +163,7 @@ describe("CLI resume", () => {
     expect(answers.map((answer) => JSON.parse(answer.stdout).length).toSorted()).toEqual([3, 5]);
   });
 
-  it("requires exactly one selector and a follow-up prompt", async () => {
+  it("requires exactly one selector and a follow-up prompt outside a terminal", async () => {
     const { directory, invoke } = await setupSession();
     const usage = 'kundi resume (--last | <session-id>) "prompt"';
 

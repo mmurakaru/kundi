@@ -2,6 +2,7 @@ import { runAgentLoop } from "@kundi/agent";
 import { createToolRegistry } from "@kundi/tools";
 import { z } from "zod";
 import { mockCommandHelp, mockCommandUsage, mockHelp } from "./help.ts";
+import { mockOptions } from "./mock-options.ts";
 import type {
   MockCommandOptions,
   MockScenario,
@@ -30,20 +31,7 @@ const mockScenarios = new Map<string, MockScenario>([
       start: mockSearch,
       input: "text",
       description: "Search for literal text and read the first matching file",
-      options: {
-        glob: {
-          type: "string",
-          input: "pattern",
-          description: "search only files matching PATTERN (excludes --path)",
-          valueDescription: "a file pattern",
-        },
-        path: {
-          type: "string",
-          input: "path",
-          description: "search the file or directory at PATH (excludes --glob)",
-          valueDescription: "a file or directory path",
-        },
-      },
+      options: mockOptions,
     },
   ],
   [
@@ -51,10 +39,6 @@ const mockScenarios = new Map<string, MockScenario>([
     { start: mockGlob, input: "pattern", description: "List file paths matching a pattern" },
   ],
 ]);
-
-export const mockOptions = Object.fromEntries(
-  Array.from(mockScenarios.values()).flatMap(({ options }) => Object.entries(options ?? {})),
-);
 
 export function parseMockOptions(
   scenario: string | undefined,

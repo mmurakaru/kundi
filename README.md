@@ -18,6 +18,12 @@ kundi login openai
 kundi login xai
 ```
 
+Start an interactive session.
+
+```bash
+kundi
+```
+
 Run a prompt.
 
 ```bash

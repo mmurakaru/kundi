@@ -1,8 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import lockfile from "proper-lockfile";
 
 export const OWNER_ONLY_FILE_MODE = 0o600;
 export const OWNER_ONLY_DIRECTORY_MODE = 0o700;
@@ -27,7 +25,7 @@ export async function readLocalFile(filename: string): Promise<string | undefine
 }
 
 export async function writeLocalFile(filename: string, content: string): Promise<void> {
-  const temporary = `${filename}.${randomUUID()}.tmp`;
+  const temporary = `${filename}.${crypto.randomUUID()}.tmp`;
 
   await mkdir(dirname(filename), { recursive: true, mode: OWNER_ONLY_DIRECTORY_MODE });
 
@@ -43,22 +41,5 @@ export async function writeLocalFile(filename: string, content: string): Promise
     await rename(temporary, filename);
   } finally {
     await rm(temporary, { force: true });
-  }
-}
-
-export async function withLocalLock<Result>(
-  directory: string,
-  work: () => Promise<Result>,
-): Promise<Result> {
-  await mkdir(directory, { recursive: true, mode: OWNER_ONLY_DIRECTORY_MODE });
-
-  const release = await lockfile.lock(directory, {
-    retries: { retries: 12, factor: 1.5, minTimeout: 100, maxTimeout: 1000 },
-  });
-
-  try {
-    return await work();
-  } finally {
-    await release();
   }
 }
