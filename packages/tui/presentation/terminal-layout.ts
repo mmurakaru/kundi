@@ -1,8 +1,8 @@
-import type { DirectoryLabel } from "./terminal.types.ts";
+import type { DirectoryLabel } from "../src/terminal.types.ts";
 import stringWidth from "fast-string-width";
 
-import { BLACK_TEXT, setCursorColor, textColor, WHITE_TEXT } from "./terminal-sequences.ts";
-import { escapeTerminalControls, graphemes } from "./terminal-text.ts";
+import { BLACK_TEXT, setCursorColor, textColor, WHITE_TEXT } from "../src/terminal-sequences.ts";
+import { escapeTerminalControls, graphemes } from "../src/terminal-text.ts";
 
 export function wrapText(text: string, width: number, cursor?: number) {
   if (text.length < width && /^[ -~]*$/.test(text))

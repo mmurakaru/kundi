@@ -1,4 +1,4 @@
-import * as presentation from "./terminal-screen.ts";
+import * as presentation from "../presentation/terminal-screen.ts";
 import { startTerminal } from "./terminal.ts";
 import type { TerminalOptions } from "./terminal.types.ts";
 

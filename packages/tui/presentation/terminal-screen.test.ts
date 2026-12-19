@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { emptyPrompt, insertText } from "./terminal-editor.ts";
-import { createScreenState } from "./terminal-state.ts";
+import { emptyPrompt, insertText } from "../src/terminal-editor.ts";
+import { createScreenState } from "../src/terminal-state.ts";
 import { createRenderer } from "./terminal-screen.ts";
 
 describe("terminal screen", () => {

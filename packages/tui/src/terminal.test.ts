@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
-import * as presentation from "./terminal-screen.ts";
+import * as presentation from "../presentation/terminal-screen.ts";
 import { startTerminal } from "./terminal.ts";
 import type { TerminalTurn, UpdatePresentation } from "./terminal.types.ts";
 

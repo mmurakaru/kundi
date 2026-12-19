@@ -9,7 +9,7 @@
     "format": "oxlint -A all -D statement-padding/blank-lines --fix && oxfmt",
     "format:check": "oxlint -A all -D statement-padding/blank-lines && oxfmt --check",
     "kundi": "node packages/cli/src/cli.ts",
-    "kundi:dev": "node --watch-path=packages/cli/src --watch-path=packages/agent/src --watch-path=packages/tools/src --watch-path=packages/tui/src/terminal-development.ts --watch-path=packages/tui/src/terminal-editor.ts --watch-path=packages/tui/src/terminal-input.ts --watch-path=packages/tui/src/terminal-presentation.ts --watch-path=packages/tui/src/terminal-sequences.ts --watch-path=packages/tui/src/terminal-state.ts --watch-path=packages/tui/src/terminal-status.ts --watch-path=packages/tui/src/terminal-text.ts --watch-path=packages/tui/src/terminal.ts --watch-preserve-output --conditions=kundi-dev packages/cli/src/cli.ts",
+    "kundi:dev": "node --watch-path=packages/cli/src --watch-path=packages/agent/src --watch-path=packages/tools/src --watch-path=packages/tui/src --watch-preserve-output --conditions=kundi-dev packages/cli/src/cli.ts",
     "kundi:pack": "node tools/pack-kundi.mjs",
     "lint": "oxlint",
     "test": "vitest run",

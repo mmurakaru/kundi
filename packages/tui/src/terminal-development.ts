@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { ViteDevServer } from "vite";
-import * as initialPresentation from "./terminal-screen.ts";
+import * as initialPresentation from "../presentation/terminal-screen.ts";
 import { startTerminal } from "./terminal.ts";
 import type { TerminalOptions, UpdatePresentation } from "./terminal.types.ts";
 

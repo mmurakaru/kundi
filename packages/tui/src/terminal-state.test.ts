@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyPrompt, insertText } from "./terminal-editor.ts";
 import { createScreenState, createScreenWriter } from "./terminal-state.ts";
-import { createRenderer } from "./terminal-screen.ts";
+import { createRenderer } from "../presentation/terminal-screen.ts";
 
 describe("terminal state", () => {
   it("grows upward without moving the footer or redrawing it on each key", () => {

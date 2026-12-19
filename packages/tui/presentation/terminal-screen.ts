@@ -1,5 +1,5 @@
-import type { TranscriptEntry } from "./terminal.types.ts";
-import type { ScreenState } from "./terminal-state.ts";
+import type { TranscriptEntry } from "../src/terminal.types.ts";
+import type { ScreenState } from "../src/terminal-state.ts";
 import { footer, wrapText } from "./terminal-layout.ts";
 
 export { terminalColors } from "./terminal-layout.ts";

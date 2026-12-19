@@ -1,6 +1,6 @@
 import type { DirectoryLabel, TranscriptEntry } from "./terminal.types.ts";
 import { emptyPrompt } from "./terminal-editor.ts";
-import type { createRenderer } from "./terminal-screen.ts";
+import type { createRenderer } from "../presentation/terminal-screen.ts";
 import {
   CLEAR_LINE,
   CLEAR_SCREEN,

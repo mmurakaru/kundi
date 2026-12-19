@@ -14,7 +14,7 @@ export type TerminalStreams = {
   };
 };
 
-export type Presentation = typeof import("./terminal-screen.ts");
+export type Presentation = typeof import("../presentation/terminal-screen.ts");
 
 export type UpdatePresentation = (next: Presentation) => void;
 export type BackgroundColor = [red: string, green: string, blue: string];
