@@ -1,3 +1,4 @@
+import stringWidth from "fast-string-width";
 import type { TranscriptEntry } from "../src/terminal.types.ts";
 import type { ScreenState } from "../src/terminal-state.ts";
 import { footer, wrapText } from "./terminal-layout.ts";
@@ -55,6 +56,17 @@ function isText(entry: TranscriptEntry): entry is string {
 
 function wrapEntry(entry: TranscriptEntry, width: number, style: ScreenState["dimStyle"]) {
   if (isText(entry)) return wrapText(entry, width).lines;
+
+  if ("prompt" in entry) {
+    const contentWidth = width - 1;
+    const border = style.start + "▕" + style.end;
+
+    return wrapText(entry.prompt, contentWidth).lines.map((line) => {
+      const padding = " ".repeat(Math.max(0, contentWidth - stringWidth(line)));
+
+      return line + padding + border;
+    });
+  }
 
   const path = entry.readPath.replaceAll("\n", "\\n").replaceAll("\t", "\\t");
   const prefix = "read ";

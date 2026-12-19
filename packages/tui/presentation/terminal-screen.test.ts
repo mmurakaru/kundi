@@ -74,3 +74,29 @@ it("dims each wrapped read path without styling adjacent messages", () => {
   state.dimStyle = { start: "\x1b[38;2;77;77;77m", end: "\x1b[38;2;0;0;0m" };
   expect(render(state, 12, 12).frame[0]).toBe("read \x1b[38;2;77;77;77mmy no\x1b[38;2;0;0;0m");
 });
+
+it("aligns the prompt border across wraps, blank lines and resizes", () => {
+  const state = createScreenState({ path: "~/project", branch: "" }, "model");
+  const render = createRenderer();
+  const border = "\x1b[2m▕\x1b[22m";
+
+  state.history.push({ prompt: "12345678界\n\nnext" }, "next");
+  state.prompt = insertText(emptyPrompt, "draft");
+
+  const narrow = render(state, 12, 12).frame;
+
+  expect(narrow.slice(0, 6)).toEqual([
+    "12345678 " + border,
+    "界       " + border,
+    "         " + border,
+    "next     " + border,
+    "",
+    "next",
+  ]);
+  expect(narrow[9]).toBe("draft");
+  expect(render(state, 13, 12).frame.slice(0, 3)).toEqual([
+    "12345678界" + border,
+    "          " + border,
+    "next      " + border,
+  ]);
+});

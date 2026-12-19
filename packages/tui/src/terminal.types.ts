@@ -19,7 +19,7 @@ export type Presentation = typeof import("../presentation/terminal-screen.ts");
 export type UpdatePresentation = (next: Presentation) => void;
 export type BackgroundColor = [red: string, green: string, blue: string];
 
-export type TranscriptEntry = string | { readPath: string };
+export type TranscriptEntry = string | { prompt: string } | { readPath: string };
 
 export type TerminalTurn = {
   signal: AbortSignal;

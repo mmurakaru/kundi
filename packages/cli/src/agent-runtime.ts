@@ -1,5 +1,6 @@
 import { stderr, stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
+import { z } from "zod";
 import type { AgentMessage, AgentToolCall } from "@kundi/agent";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { TracedAgentLoopOptions } from "@kundi/agent/traced/types";
@@ -24,7 +25,7 @@ export async function loadTranscript(selection: SessionSelection, requested: str
   return withLocalAgentSession(selection, async ({ header, log }) => {
     checkProvider(header.provider, requested);
 
-    const history = (await log.readMessages()).flatMap(transcriptEntries).filter(Boolean);
+    const history = (await log.readMessages()).flatMap(createTranscriptReader()).filter(Boolean);
 
     return { header, history };
   });
@@ -104,31 +105,57 @@ function shellApproval(interrupt: () => void): ShellApproval {
   };
 }
 
-function hasPath(value: AgentToolCall["arguments"]): value is { path: string } {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    "path" in value &&
-    typeof value["path"] === "string"
-  );
-}
+const readInput = z.object({ path: z.string().min(1) });
+const shellInput = z.object({ command: z.string() });
+const shellOutput = z.object({ exitCode: z.number().nullable() });
 
-function toolEntry(call: AgentToolCall): TranscriptEntry {
-  if (call.name === "read" && hasPath(call.arguments) && call.arguments.path)
-    return { readPath: call.arguments.path };
+function createTranscriptReader() {
+  const commands = new Map<string, string>();
 
-  return call.name;
-}
+  function describeCall(call: AgentToolCall): TranscriptEntry[] {
+    if (call.name === "read") {
+      const input = readInput.safeParse(call.arguments);
 
-function transcriptEntries(message: AgentMessage): TranscriptEntry[] {
-  switch (message.role) {
-    case "user":
-      return [message.text];
-    case "assistant":
-      return [message.text, ...message.toolCalls.map(toolEntry)];
-    case "tool":
-      return message.result.kind === "success" ? [] : [message.result.message];
+      if (input.success) return [{ readPath: input.data.path }];
+    }
+
+    if (call.name === "shell") {
+      const input = shellInput.safeParse(call.arguments);
+
+      if (input.success) {
+        commands.set(call.id, input.data.command);
+
+        return [];
+      }
+    }
+
+    return [call.name];
   }
+
+  return function transcriptEntries(message: AgentMessage): TranscriptEntry[] {
+    if (message.role === "user") return [{ prompt: message.text }];
+
+    if (message.role === "assistant")
+      return [message.text, ...message.toolCalls.flatMap(describeCall)];
+
+    const command = commands.get(message.callId);
+    const { result } = message;
+
+    if (command === undefined) return result.kind === "success" ? [] : [result.message];
+
+    commands.delete(message.callId);
+    const label = "shell " + JSON.stringify(command);
+
+    if (result.kind !== "success") return [label + " - " + result.message];
+
+    const output = shellOutput.safeParse(result.output);
+
+    if (!output.success) return [label];
+
+    const { exitCode } = output.data;
+
+    return [label + (exitCode === null ? " - terminated" : " - exit " + exitCode)];
+  };
 }
 
 async function runPrompt(
@@ -139,6 +166,7 @@ async function runPrompt(
   signal: AbortSignal,
   turn?: TerminalTurn,
 ) {
+  const transcriptEntries = createTranscriptReader();
   const loopResult = await runTracedAgentLoop({
     prompt,
     signal,

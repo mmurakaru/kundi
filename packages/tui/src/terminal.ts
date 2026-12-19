@@ -252,7 +252,7 @@ function createSession(
     active = new AbortController();
     const { signal } = active;
 
-    screen.history.push(prompt);
+    screen.history.push({ prompt });
     screen.scroll = 0;
     screen.prompt = emptyPrompt;
     stdout.write(status.report("working"));
