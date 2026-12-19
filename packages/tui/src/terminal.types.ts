@@ -35,6 +35,7 @@ export type TerminalOptions = {
   onReady?: () => void;
   onExit?: () => void;
   history?: TranscriptEntry[];
+  initialPrompt?: string | undefined;
   directoryLabel: () => Promise<DirectoryLabel>;
   model: string;
   effort: string | undefined;

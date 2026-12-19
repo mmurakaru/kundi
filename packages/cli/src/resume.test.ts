@@ -38,14 +38,24 @@ async function setupSession() {
 }
 
 describe("CLI resume", () => {
-  it.each(["Correct the draft", "Wait for cancellation"])(
-    "keeps the same conversation and provider after %s",
-    async (firstPrompt) => {
+  it.each([
+    { firstPrompt: "Correct the draft", onLaunch: true },
+    { firstPrompt: "Correct the draft", onLaunch: false },
+    { firstPrompt: "Wait for cancellation", onLaunch: false },
+  ])(
+    "keeps the same conversation and provider after $firstPrompt (on launch: $onLaunch)",
+    async ({ firstPrompt, onLaunch }) => {
       const { directory, sessions, env } = await setupSession();
-      const terminal = spawn(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY], {
-        cwd: directory,
-        env: { ...env, KUNDI_TEST_TERMINAL: "1", KUNDI_SOUND: "0", TERM: "xterm-256color" },
-      });
+      const cancelled = firstPrompt === "Wait for cancellation";
+      const initialArguments = onLaunch ? [firstPrompt] : [];
+      const terminal = spawn(
+        process.execPath,
+        ["--import", CLI_TRANSPORT, CLI_ENTRY, ...initialArguments],
+        {
+          cwd: directory,
+          env: { ...env, KUNDI_TEST_TERMINAL: "1", KUNDI_SOUND: "0", TERM: "xterm-256color" },
+        },
+      );
       const closed = once(terminal, "close");
       let screen = "";
 
@@ -55,11 +65,10 @@ describe("CLI resume", () => {
       const waitForScreen = (text: string) =>
         vi.waitFor(() => expect(screen).toContain(text), { timeout: 3000 });
 
-      const cancelled = firstPrompt === "Wait for cancellation";
-
       try {
         await waitForScreen("grok-4.7 / high");
-        terminal.stdin.write(firstPrompt + "\r");
+
+        if (!onLaunch) terminal.stdin.write(firstPrompt + "\r");
 
         if (cancelled) {
           const [notice] = await once(terminal.stderr, "data");
@@ -71,6 +80,8 @@ describe("CLI resume", () => {
           await waitForScreen("0;kundi");
         } else {
           await waitForScreen("state=done");
+          await waitForScreen("Reading the file");
+          expect(screen).toContain(firstPrompt);
         }
 
         screen = "";
@@ -118,6 +129,34 @@ describe("CLI resume", () => {
       { role: "user", content: prompt },
       { role: "user", content: "Continue" },
     ]);
+  });
+
+  it("prints one answer and exits even when prompt runs in a terminal", async () => {
+    const { directory, env } = await setupSession();
+    const result = await executeFile(
+      process.execPath,
+      ["--import", CLI_TRANSPORT, CLI_ENTRY, "prompt", "--provider", "xai", "Correct the draft"],
+      {
+        cwd: directory,
+        env: { ...env, KUNDI_TEST_TERMINAL: "1", TERM: "xterm-256color" },
+        timeout: 3000,
+      },
+    );
+
+    expect(result.stdout).toBe("Reading the file\n");
+    expect(result.stderr).toBe("");
+  });
+
+  it("requires a single nonempty argument for prompt", async () => {
+    const { directory, invoke } = await setupSession();
+
+    await Promise.all(
+      [[], ["  "], ["two", "arguments"]].map((args) =>
+        expect(invoke(directory, "prompt", ...args)).rejects.toMatchObject({
+          stderr: expect.stringContaining("Usage: kundi prompt"),
+        }),
+      ),
+    );
   });
 
   it("prints only the corrected answer and replays it on resume", async () => {

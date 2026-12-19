@@ -29,5 +29,8 @@ export async function run(context: CommandContext) {
   else if (first) selection = { kind: "resume", sessionId: first };
   else throw new Error(`Usage: ${RESUME_USAGE}`);
 
-  await runProviderPrompt(context, prompt, selection);
+  if (prompt === undefined)
+    return runProviderPrompt(context, { mode: "interactive", prompt }, selection);
+
+  await runProviderPrompt(context, { mode: "once", prompt }, selection);
 }

@@ -24,10 +24,18 @@ kundi login openai
 kundi login xai
 ```
 
-Start an interactive session.
+Start an interactive session with or without a prompt.
 
 ```bash
 kundi
+# or
+kundi "List all available agent tools"
+```
+
+Print the answer and exit.
+
+```bash
+kundi prompt "List all available agent tools"
 ```
 
 Set the default provider.

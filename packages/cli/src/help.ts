@@ -1,12 +1,14 @@
 import type { MockScenario } from "./mock.types.ts";
 
+export const PROMPT_USAGE = 'kundi prompt [--provider <openai|xai>] [--model <model>] "prompt"';
 export const RESUME_USAGE = 'kundi resume (--last | <session-id>) "prompt"';
 export const MODELS_USAGE = "kundi models [--provider <openai|xai>]";
 export const SET_PROVIDER_USAGE = "kundi config set provider <openai|xai>";
 export const HELP_TEXT = `A lean coding agent.
 
 Usage:
-  kundi [--provider <openai|xai>] [--model <model>] "prompt"
+  kundi [--provider <openai|xai>] [--model <model>] ["prompt"]
+  ${PROMPT_USAGE}
   ${RESUME_USAGE}
   kundi login [openai|xai]
   kundi config [command] [options]
@@ -15,6 +17,7 @@ Usage:
   kundi mock [command] [options]
 
 Common commands:
+  prompt   Print the answer and exit
   resume   Continue a saved conversation
   login    Sign in to a provider and make it the default
   config   Manage configuration

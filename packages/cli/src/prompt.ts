@@ -27,16 +27,20 @@ async function readTranscript(selection: SessionSelection, requestedProvider?: s
   return loadTranscript(selection, requestedProvider);
 }
 
+type PromptRequest =
+  | { mode: "interactive"; prompt: string | undefined }
+  | { mode: "once"; prompt: string };
+
 export async function runProviderPrompt(
   { values, signal, interrupt }: CommandContext,
-  prompt?: string,
+  request: PromptRequest,
   selection?: SessionSelection,
 ) {
   const saved = await readConfiguration();
   const requestedProvider =
     values.provider === undefined ? undefined : parseProviderName(values.provider);
   const previous =
-    selection && prompt === undefined
+    selection && request.mode === "interactive"
       ? await readTranscript(selection, requestedProvider)
       : undefined;
 
@@ -72,13 +76,14 @@ export async function runProviderPrompt(
     });
   }
 
-  if (prompt !== undefined) return submit(prompt);
+  if (request.mode === "once") return submit(request.prompt);
 
   const directory = process.cwd();
 
   await runTerminal({
     directoryLabel: () => directoryLabel(directory),
     history: previous?.history ?? [],
+    initialPrompt: request.prompt,
     onReady() {
       void playStartupSound().catch(() => undefined);
     },

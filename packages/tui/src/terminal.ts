@@ -57,6 +57,8 @@ export async function startTerminal(
     stdout.write(status.start() + ENTER_SCREEN);
     display.resize();
 
+    if (options.initialPrompt) session.submit(options.initialPrompt);
+
     if (options.onReady) readyTimer = setTimeout(options.onReady, READY_DELAY);
 
     await subscribe?.(display.updatePresentation);
@@ -248,7 +250,11 @@ function createSession(
     display.drawStream();
   }
 
-  async function submit(prompt: string) {
+  function submit(prompt: string) {
+    pending = runTurn(prompt);
+  }
+
+  async function runTurn(prompt: string) {
     active = new AbortController();
     const { signal } = active;
 
@@ -321,7 +327,7 @@ function createSession(
 
   function handlePrompt(character: string | undefined, key: Key) {
     if (key.name === "return" && !key.meta && !key.shift) {
-      if (!active && screen.prompt.text.trim()) pending = submit(screen.prompt.text);
+      if (!active && screen.prompt.text.trim()) submit(screen.prompt.text);
 
       return;
     }
@@ -351,6 +357,7 @@ function createSession(
 
   return {
     closed: closed.promise,
+    submit,
     close,
     requestedExit: () => requestedExit,
     onKey,

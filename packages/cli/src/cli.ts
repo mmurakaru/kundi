@@ -10,6 +10,7 @@ const commands = {
   login: () => import("./commands/login.ts"),
   mock: () => import("./commands/mock.ts"),
   models: () => import("./commands/models.ts"),
+  prompt: () => import("./commands/prompt.ts"),
   resume: () => import("./commands/resume.ts"),
   version: () => import("./commands/version.ts"),
 };
@@ -71,7 +72,10 @@ async function main(signal: AbortSignal): Promise<void> {
   if (command !== undefined && (!command.trim() || commandArguments.length))
     throw new Error("Pass the prompt as one quoted argument.");
 
-  await runProviderPrompt(context, command);
+  if (!interactive && command !== undefined)
+    return runProviderPrompt(context, { mode: "once", prompt: command });
+
+  await runProviderPrompt(context, { mode: "interactive", prompt: command });
 }
 
 const cancellation = new AbortController();
