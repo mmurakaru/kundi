@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
+  "compilerOptions": { "types": ["node", "vite/types/importMeta.d.ts"] },
   "include": ["src/**/*.ts"]
 }

@@ -70,7 +70,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: pnpm check
-      - run: pnpm pack:kundi
+      - run: pnpm kundi:pack
       - name: Check the packaged TypeScript declarations
         shell: bash
         run: |

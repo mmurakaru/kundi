@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": {
+      "kundi-dev": "./src/terminal-development.ts",
       "default": "./src/tui.ts"
     }
   },

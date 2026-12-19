@@ -22,6 +22,12 @@ pnpm kundi login openai
 pnpm kundi login xai
 ```
 
+Start an interactive session.
+
+```bash
+pnpm kundi:dev
+```
+
 Run a prompt.
 
 ```bash
@@ -46,5 +52,5 @@ See [Benchmarks](benchmarks/README.md) for baseline comparisons and pull request
 
 ## npm release
 
-- Run `pnpm pack:kundi` to build the npm tarball with the CLI and agent library.
+- Run `pnpm kundi:pack` to build the npm tarball with the CLI and agent library.
 - Merge the release PR to pack, test, and publish the new version. [npm release workflow](.github/workflows/release.yml)
