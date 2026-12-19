@@ -246,6 +246,12 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/tui:
+    dependencies:
+      fast-string-width:
+        specifier: 3.0.2
+        version: 3.0.2
+
 packages:
 
   '@changesets/apply-release-plan@8.2.0':

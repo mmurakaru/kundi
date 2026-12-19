@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { emptyPrompt, insertText } from "./terminal-editor.ts";
+import { createScreenState } from "./terminal-state.ts";
+import { createRenderer } from "./terminal-screen.ts";
+
+describe("terminal screen", () => {
+  it("shows the last lines of a large submitted paste", () => {
+    const state = createScreenState({ path: "~/project", branch: "" }, "model");
+    const render = createRenderer();
+
+    state.history.push("line\n".repeat(140_000) + "end");
+
+    expect(render(state, 80, 6).frame.slice(0, 3)).toEqual(["line", "end", ""]);
+  });
+
+  it("rewraps saved messages after a resize and appends each new message once", () => {
+    const state = createScreenState({ path: "~/project", branch: "" }, "model");
+    const render = createRenderer();
+
+    state.history.push("abcdefghijkl");
+    expect(render(state, 12, 10).frame.slice(0, 2)).toEqual(["abcdefghij", "kl"]);
+    state.history.push("next");
+    expect(render(state, 40, 10).frame.slice(0, 3)).toEqual(["abcdefghijkl", "", "next"]);
+    state.history.push("last");
+    expect(render(state, 40, 10).frame[4]).toBe("last");
+  });
+
+  it("scrolls across the boundary between saved and streaming lines", () => {
+    const state = createScreenState({ path: "~/project", branch: "" }, "model");
+    const render = createRenderer();
+
+    state.history.push("first", "second");
+    state.streaming = "a\nb\nc\nd";
+
+    const visible = () => render(state, 40, 6).frame.slice(0, 3);
+
+    expect(visible()).toEqual(["b", "c", "d"]);
+    state.scroll = 3;
+    expect(visible()).toEqual(["second", "", "a"]);
+    state.scroll = 100;
+    expect(visible()).toEqual(["first", "", "second"]);
+  });
+
+  it("keeps the cursor in view when the draft fills the transcript area", () => {
+    const state = createScreenState({ path: "~/project", branch: "" }, "model");
+    const render = createRenderer();
+
+    state.prompt = insertText(emptyPrompt, "a\nb\nc\nd\ne");
+    const bottom = render(state, 40, 6);
+
+    expect(bottom.frame.slice(0, 4)).toEqual(["b", "c", "d", "e"]);
+    expect(bottom.cursorRow).toBe(3);
+    state.prompt = { ...state.prompt, cursor: 2 };
+    const top = render(state, 40, 6);
+
+    expect(top.frame.slice(0, 4)).toEqual(["a", "b", "c", "d"]);
+    expect(top.cursorRow).toBe(1);
+  });
+});
