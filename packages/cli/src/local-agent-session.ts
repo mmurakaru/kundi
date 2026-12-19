@@ -7,9 +7,9 @@ import {
   kundiDirectory,
   OWNER_ONLY_FILE_MODE,
   readLocalFile,
-  withLocalLock,
   writeLocalFile,
 } from "./local-files.ts";
+import { withLocalLock } from "./local-lock.ts";
 import {
   createSessionHeader,
   parseSessionHistory,
@@ -46,9 +46,9 @@ async function resolveSessionId(request: SessionRequest) {
 
 export type LocalAgentSession = ReturnType<typeof createLocalAgentSession>;
 
-export async function withLocalAgentSession(
+export async function withLocalAgentSession<Result>(
   request: SessionRequest,
-  run: (session: LocalAgentSession) => Promise<void>,
+  run: (session: LocalAgentSession) => Promise<Result>,
 ) {
   const sessionId = await resolveSessionId(request);
   const directory = join(kundiDirectory("state"), "sessions", sessionId);
@@ -56,7 +56,7 @@ export async function withLocalAgentSession(
 
   if (request.kind !== "new" && !existsSync(filename)) throw new Error("Session not found.");
 
-  await withLocalLock(directory, async () => {
+  return withLocalLock(directory, async () => {
     const history =
       request.kind === "new"
         ? { header: createSessionHeader(sessionId, request.origin), messages: [] }
@@ -68,7 +68,7 @@ export async function withLocalAgentSession(
     if (history.header.workingDirectory !== process.cwd())
       throw new Error("Resume this session from its original working directory.");
 
-    await run(createLocalAgentSession(filename, history));
+    return run(createLocalAgentSession(filename, history));
   });
 }
 

@@ -22,6 +22,12 @@ pnpm kundi login openai
 pnpm kundi login xai
 ```
 
+Start an interactive session.
+
+```bash
+pnpm kundi:dev
+```
+
 Run a prompt.
 
 ```bash
@@ -44,7 +50,9 @@ Run `pnpm exec changeset --empty` if the pull request needs no version bump.
 Run `pnpm bench` to measure the agent loop.
 See [Benchmarks](benchmarks/README.md) for baseline comparisons and pull request latency budgets.
 
+[Install Zig](https://ziglang.org/learn/getting-started/#installing-zig) to run the [TUI startup benchmark](packages/tui/BENCHMARK.md) with `pnpm bench:tui`.
+
 ## npm release
 
-- Run `pnpm pack:kundi` to build the npm tarball with the CLI and agent library.
+- Run `pnpm kundi:pack` to build the npm tarball with the CLI and agent library.
 - Merge the release PR to pack, test, and publish the new version. [npm release workflow](.github/workflows/release.yml)

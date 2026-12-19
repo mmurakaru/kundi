@@ -21,6 +21,20 @@ const EDIT_CALL = {
 type ModelResponse = Awaited<ReturnType<AgentLoopOptions["model"]["streamResponse"]>>;
 
 describe(runAgentLoop, () => {
+  it.each([{}, { maximumModelCalls: Infinity }])(
+    "continues across tool rounds with %o",
+    async (limit) => {
+      const { options, streamResponse } = createAgentLoopTestContext();
+      const { maximumModelCalls: _maximumModelCalls, ...run } = options;
+
+      streamResponse
+        .mockResolvedValueOnce({ kind: "tool_calls", text: "", calls: [READ_CALL] })
+        .mockResolvedValueOnce({ kind: "tool_calls", text: "", calls: [EDIT_CALL] });
+
+      await expect(runAgentLoop({ ...run, ...limit })).resolves.toEqual({ kind: "completed" });
+    },
+  );
+
   it("stops the run on a model failure", async () => {
     const { options, streamResponse } = createAgentLoopTestContext();
     const message = "Model unavailable";

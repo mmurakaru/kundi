@@ -99,7 +99,7 @@ export type AgentLoopEvent =
 
 export type AgentLoopOptions = {
   readonly prompt: string;
-  readonly maximumModelCalls: number;
+  readonly maximumModelCalls?: number;
   readonly signal: AbortSignal;
   readonly sessionLog: SessionLog;
   readonly model: {

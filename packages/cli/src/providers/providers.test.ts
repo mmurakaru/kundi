@@ -15,6 +15,77 @@ import {
 const signal = new AbortController().signal;
 
 describe("OpenAI provider", () => {
+  it("emits only the missing suffix from completed output text", async () => {
+    await savedChatGPTAccount(Date.now() + 3_600_000);
+    const output = [
+      { type: "message", content: [{ type: "output_text", text: "Hello" }] },
+      { type: "message", content: [{ type: "output_text", text: " world!" }] },
+    ];
+    const events = [
+      { type: "response.output_text.delta", delta: "Hello world" },
+      { type: "response.completed", response: { output } },
+    ];
+
+    interceptRequests(() => providerEventStream(events));
+    const model = await providers.openai.model(providers.openai.defaultModel, signal);
+    const onText = vi.fn<(text: string) => void>();
+    const response = await model.streamResponse({
+      messages: [{ role: "user", text: "Hello" }],
+      signal,
+      onText,
+    });
+
+    expect(response).toEqual({ kind: "completed", text: "Hello world!" });
+    expect(onText.mock.calls.flat().join("")).toBe("Hello world!");
+  });
+
+  it("uses corrected final text when the response also calls a tool", async () => {
+    await savedChatGPTAccount(Date.now() + 3_600_000);
+    const output = [
+      { type: "message", content: [{ type: "output_text", text: "Reading the file" }] },
+      { type: "function_call", call_id: "one", name: "read", arguments: "{}" },
+    ];
+    const events = [
+      { type: "response.output_text.delta", delta: "Checking" },
+      { type: "response.completed", response: { output } },
+    ];
+
+    interceptRequests(() => providerEventStream(events));
+    const model = await providers.openai.model(providers.openai.defaultModel, signal);
+    const response = await model.streamResponse({
+      messages: [{ role: "user", text: "Read this" }],
+      signal,
+      onText: vi.fn(),
+    });
+
+    expect(response).toMatchObject({ kind: "tool_calls", text: "Reading the file" });
+  });
+
+  it("requests the terminal effort and reports the effort in the response", async () => {
+    await savedChatGPTAccount(Date.now() + 3_600_000);
+    const events = [
+      { type: "response.completed", response: { output: [], reasoning: { effort: "high" } } },
+    ];
+    const requests = interceptRequests(() => providerEventStream(events));
+    const onEffort = vi.fn<(effort: string) => void>();
+    const model = await providers.openai.model(providers.openai.defaultModel, signal, [], {
+      effort: providers.openai.effort,
+      onEffort,
+    });
+
+    await model.streamResponse({
+      messages: [{ role: "user", text: "Hello" }],
+      signal,
+      onText: vi.fn(),
+    });
+
+    await expect(requests[0]?.json()).resolves.toMatchObject({
+      model: "gpt-6.2-sol",
+      reasoning: { effort: "medium" },
+    });
+    expect(onEffort).toHaveBeenCalledWith("high");
+  });
+
   it.each([
     {
       event: "error",

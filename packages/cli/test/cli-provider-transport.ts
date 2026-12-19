@@ -22,15 +22,63 @@ function providerResponseStream(text: string, output: readonly object[] = []): R
   });
 }
 
+function partialResponse(prompt: string | undefined) {
+  if (prompt !== "End early" && prompt !== "Interrupt the stream") return undefined;
+
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const delta of ["Partial ", "answer"]) {
+        const event = { type: "response.output_text.delta", delta };
+
+        controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"));
+      }
+
+      if (prompt === "End early") controller.close();
+      else
+        setImmediate(() => {
+          process.emit("SIGINT", "SIGINT");
+          controller.close();
+        });
+    },
+  });
+
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+
+if (process.env["KUNDI_TEST_TERMINAL"] === "1") {
+  Object.assign(process.stdin, { isTTY: true, setRawMode() {} });
+  Object.assign(process.stdout, { isTTY: true, columns: 100, rows: 24 });
+}
+
 globalThis.fetch = async (target, options) => {
   if (process.env["KUNDI_TEST_TRANSPORT_MODE"] === "resume") {
     const request = new Request(target, options);
     const { input, model } = replayRequest.parse(await request.json());
+    const prompt = input.at(-1)?.content;
 
-    if (input.at(-1)?.content === "Which model?" && request.url === `${XAI_RESOURCE}/responses`)
+    const partial = partialResponse(prompt);
+
+    if (partial) return partial;
+
+    if (prompt === "Wait for cancellation") {
+      return new Promise<Response>((_resolve, reject) => {
+        request.signal.addEventListener("abort", () => reject(request.signal.reason), {
+          once: true,
+        });
+        process.stderr.write("Waiting for cancellation");
+      });
+    }
+
+    if (prompt === "Correct the draft") {
+      return providerResponseStream("Checking", [
+        { type: "message", content: [{ type: "output_text", text: "Reading the file" }] },
+      ]);
+    }
+
+    if (prompt === "Which model?" && request.url === `${XAI_RESOURCE}/responses`)
       return providerResponseStream(`xai ${model}`);
 
-    if (input.length === 1 && input[0]?.content === "Read the file") {
+    if (input.length === 1 && prompt === "Read the file") {
       return providerResponseStream("", [
         {
           type: "function_call",

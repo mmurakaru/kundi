@@ -4,14 +4,16 @@
   "type": "module",
   "scripts": {
     "bench": "vitest bench --run --reporter=default --experimental.viteModuleRunner=false",
+    "bench:tui": "zig run packages/tui/benchmark.zig -lc --",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "format": "oxlint -A all -D statement-padding/blank-lines --fix && oxfmt",
     "format:check": "oxlint -A all -D statement-padding/blank-lines && oxfmt --check",
+    "kundi": "node packages/cli/src/cli.ts",
+    "kundi:dev": "node --watch-path=packages/cli/src --watch-path=packages/agent/src --watch-path=packages/tools/src --watch-path=packages/tui/src --watch-preserve-output --conditions=kundi-dev packages/cli/src/cli.ts",
+    "kundi:pack": "node tools/pack-kundi.mjs",
     "lint": "oxlint",
-    "pack:kundi": "node tools/pack-kundi.mjs",
     "test": "vitest run",
-    "typecheck": "pnpm --recursive run typecheck",
-    "kundi": "node packages/cli/src/cli.ts"
+    "typecheck": "pnpm --recursive run typecheck"
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",
@@ -21,6 +23,7 @@
     "oxlint": "1.97.0",
     "rolldown": "1.4.0",
     "typescript": "7.0.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   },
   "engines": {

@@ -4,7 +4,8 @@ import { stdin, stderr } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { z } from "zod";
 import { browserSignIn } from "./browser-sign-in.ts";
-import { kundiDirectory, readLocalFile, withLocalLock, writeLocalFile } from "../local-files.ts";
+import { kundiDirectory, readLocalFile, writeLocalFile } from "../local-files.ts";
+import { withLocalLock } from "../local-lock.ts";
 import { ACCESS_TOKEN_REFRESH_BUFFER_MILLISECONDS } from "./oauth-timing.ts";
 import {
   openAIClientIdentifier,

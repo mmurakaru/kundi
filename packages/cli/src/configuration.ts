@@ -1,0 +1,48 @@
+import { join } from "node:path";
+import { kundiDirectory, readLocalFile } from "./local-files.ts";
+import { isProviderName, type ProviderName } from "./providers/defaults.ts";
+
+type Configuration = {
+  provider?: ProviderName;
+  models?: Partial<Record<ProviderName, string>>;
+};
+
+export const configurationFile = join(kundiDirectory("config"), "config.json");
+
+function isModel(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function isConfiguration(value: unknown): value is Configuration {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+
+  if (
+    "provider" in value &&
+    (typeof value.provider !== "string" || !isProviderName(value.provider))
+  )
+    return false;
+
+  if (!("models" in value)) return true;
+
+  const { models } = value;
+
+  return (
+    models !== null &&
+    typeof models === "object" &&
+    !Array.isArray(models) &&
+    (!("openai" in models) || isModel(models.openai)) &&
+    (!("xai" in models) || isModel(models.xai))
+  );
+}
+
+export async function readConfiguration(): Promise<Configuration> {
+  const saved = await readLocalFile(configurationFile);
+
+  if (saved === undefined) return {};
+
+  const value: unknown = JSON.parse(saved);
+
+  if (!isConfiguration(value)) throw new Error("Invalid Kundi configuration.");
+
+  return value;
+}

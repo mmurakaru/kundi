@@ -13,6 +13,7 @@ import type {
 
 export type {
   AgentLoopEvent,
+  AgentMessage,
   AgentLoopOptions,
   AgentLoopResult,
   AgentModelFailure,
@@ -23,8 +24,14 @@ export type {
 export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { maximumModelCalls, onEvent } = options;
 
-  if (!Number.isSafeInteger(maximumModelCalls) || maximumModelCalls < 1) {
-    throw new RangeError("Agent loop maximum model calls must be a positive safe integer");
+  if (
+    maximumModelCalls !== undefined &&
+    maximumModelCalls !== Infinity &&
+    (!Number.isSafeInteger(maximumModelCalls) || maximumModelCalls < 1)
+  ) {
+    throw new RangeError(
+      "Agent loop maximum model calls must be a positive safe integer or Infinity",
+    );
   }
 
   onEvent?.({ kind: "run_started", startedAt: Date.now() });
@@ -51,7 +58,15 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
 }
 
 async function executeAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
-  const { sessionLog, model, tools, prompt, signal, onText, maximumModelCalls } = options;
+  const {
+    sessionLog,
+    model,
+    tools,
+    prompt,
+    signal,
+    onText,
+    maximumModelCalls = Infinity,
+  } = options;
 
   let loopResult: AgentLoopResult = {
     kind: "limit_reached",

@@ -6,6 +6,7 @@ import type {
   ResponseFailedEvent,
   ResponseIncompleteEvent,
   ResponseInput,
+  ResponseStreamEvent,
   ResponseInputItem,
   ResponseOutputItem,
 } from "openai/resources/responses/responses";
@@ -28,6 +29,31 @@ function isReplayableItem(
   item: ResponseOutputItem,
 ): item is Extract<ResponseInputItem, ResponseOutputItem> {
   return item.type === "message" || item.type === "reasoning" || item.type === "function_call";
+}
+
+function reconcileText(
+  output: ResponseOutputItem[],
+  streamed: string,
+  onText: (text: string) => void,
+) {
+  const parts: string[] = [];
+
+  for (const item of output) {
+    if (item.type !== "message") continue;
+
+    for (const part of item.content) {
+      if (part.type === "output_text") parts.push(part.text);
+    }
+  }
+
+  if (!parts.length) return streamed;
+
+  const finalText = parts.join("");
+
+  if (finalText.length > streamed.length && finalText.startsWith(streamed))
+    onText(finalText.slice(streamed.length));
+
+  return finalText;
 }
 
 const diagnosticIdentifier = z.string().min(1);
@@ -109,12 +135,27 @@ function modelUsage({ usage, prompt_cache_diagnostics: diagnostics }: Response) 
   };
 }
 
+export type ReasoningOptions = {
+  effort: "medium" | "high" | undefined;
+  onEffort: (value: string) => void;
+};
+
+function reportEffort(event: ResponseStreamEvent, reasoning?: ReasoningOptions) {
+  if (event.type === "response.created" || event.type === "response.completed") {
+    const effort = event.response.reasoning?.effort;
+
+    if (effort) reasoning?.onEffort(effort);
+  }
+}
+
 export function responsesModel(
   baseURL: string,
   apiKey: string,
   model: string,
   toolDefinitions: readonly ToolDefinition[],
+  reasoning?: ReasoningOptions,
 ): AgentLoopOptions["model"] {
+  const effort = reasoning?.effort;
   const client = new OpenAI({
     apiKey,
     baseURL,
@@ -173,6 +214,7 @@ export function responsesModel(
               input,
               store: false,
               stream: true,
+              ...(effort && { reasoning: { effort } }),
               ...(comparisonResponseId &&
                 messages.at(-1)?.role === "tool" && {
                   prompt_cache_options: { comparison_response_id: comparisonResponseId },
@@ -186,12 +228,15 @@ export function responsesModel(
         let text = "";
 
         for await (const event of stream) {
+          reportEffort(event, reasoning);
+
           if (event.type === "response.output_text.delta") {
             text += event.delta;
             onText(event.delta);
           }
 
           if (event.type === "response.completed") {
+            const finalText = reconcileText(event.response.output, text, onText);
             const output = event.response.output.filter(isReplayableItem);
             const calls = output.flatMap((item) => {
               if (item.type !== "function_call") return [];
@@ -209,7 +254,7 @@ export function responsesModel(
             const firstCall = calls[0];
             const usage = modelUsage(event.response);
 
-            if (!firstCall) return { kind: "completed", text, ...usage };
+            if (!firstCall) return { kind: "completed", text: finalText, ...usage };
 
             if (baseURL === OPENAI_RESOURCE && event.response.prompt_cache_options) {
               comparisonResponseId = event.response.id;
@@ -219,7 +264,7 @@ export function responsesModel(
 
             outputByCall.set(firstCall.id, output);
 
-            return { kind: "tool_calls", text, calls, ...usage };
+            return { kind: "tool_calls", text: finalText, calls, ...usage };
           }
 
           if (
