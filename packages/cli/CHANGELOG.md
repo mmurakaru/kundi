@@ -1,5 +1,17 @@
 # @kundi/cli
 
+## 0.1.0-beta.9
+
+### Minor Changes
+
+- 63572cd: In a terminal, `kundi "prompt"` submits the prompt and keeps the session open for follow-up questions.
+  Use `kundi prompt "prompt"` to print the answer and exit.
+
+### Patch Changes
+
+- Updated dependencies [63572cd]
+  - @kundi/tui@0.1.0-beta.2
+
 ## 0.1.0-beta.8
 
 ### Minor Changes
