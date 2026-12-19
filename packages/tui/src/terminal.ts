@@ -344,6 +344,7 @@ function createSession(
     requestedExit: () => requestedExit,
     onKey,
     onBackground: display.onBackground,
+    onEscapeSequence: () => approval?.reset(),
     resize() {
       approval?.reset();
       display.resize();
@@ -367,6 +368,7 @@ function createApproval(screen: ScreenState) {
 
   function reset() {
     clearTimeout(timer);
+    timer = undefined;
     readyAt = Math.max(readyAt, performance.now() + APPROVAL_QUIET_TIME);
   }
 
@@ -382,6 +384,12 @@ function createApproval(screen: ScreenState) {
       readyAt = performance.now() + APPROVAL_QUIET_TIME;
     },
     onKey(character: string | undefined, key: Key) {
+      if (key.name === "return" && timer) {
+        timer.refresh();
+
+        return;
+      }
+
       if (key.name === "escape" || key.name === "n" || key.name === "return") return deny();
 
       const ready = screen.approvalVisible && performance.now() >= readyAt;

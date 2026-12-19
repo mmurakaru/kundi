@@ -16,6 +16,7 @@ const RESPONSE_TIMEOUT = 250;
 const ESCAPE_TIMEOUT = 30;
 
 type InputHandlers = {
+  onEscapeSequence: () => void;
   onKey: (character: string | undefined, key: Key) => void;
   onPaste: (text: string) => void;
   onBackground: (color: BackgroundColor) => void;
@@ -55,7 +56,11 @@ export function createTerminalInput(handlers: InputHandlers) {
   const decoder = decodeTerminalInput((text) => keys.write(text), handlers.onBackground);
 
   return {
-    read: decoder.read,
+    read(chunk: string) {
+      if (chunk.includes(ESCAPE)) handlers.onEscapeSequence();
+
+      decoder.read(chunk);
+    },
     close() {
       decoder.close();
       keys.off("keypress", handleKey);
@@ -111,11 +116,11 @@ function decodeTerminalInput(
       buffered = buffered.slice(0, start) + response.slice(end.index + end.length);
     }
 
-    const escape = buffered.lastIndexOf(ESCAPE);
+    const escapeIndex = buffered.lastIndexOf(ESCAPE);
 
-    if (escape >= 0 && BACKGROUND_PREFIX.startsWith(buffered.slice(escape))) {
-      write(buffered.slice(0, escape));
-      buffered = buffered.slice(escape);
+    if (escapeIndex >= 0 && BACKGROUND_PREFIX.startsWith(buffered.slice(escapeIndex))) {
+      write(buffered.slice(0, escapeIndex));
+      buffered = buffered.slice(escapeIndex);
       timeout = setTimeout(flushKeys, ESCAPE_TIMEOUT);
 
       return;

@@ -142,7 +142,11 @@ it("keeps the draft and working renderer if a hot update fails", async () => {
   }
 });
 
-it("requires a fresh, isolated y after the approval becomes visible", async () => {
+it.each([
+  ["y", true],
+  ["y\r", true],
+  ["\r", false],
+] as const)("requires a fresh approval after display for %j", async (keys, approved) => {
   const terminal = createTerminal();
   const controller = new AbortController();
   const answers: boolean[] = [];
@@ -189,12 +193,43 @@ it("requires a fresh, isolated y after the approval becomes visible", async () =
     await vi.advanceTimersByTimeAsync(250);
     expect(answers).toEqual([]);
 
-    terminal.stdin.write("y");
+    terminal.stdin.write(keys);
     await vi.advanceTimersByTimeAsync(250);
-    expect(answers).toEqual([true]);
+    expect(answers).toEqual([approved]);
   } finally {
     controller.abort();
     await running;
     vi.useRealTimers();
+  }
+});
+
+it("cancels a pending approval before readline finishes decoding Escape", async () => {
+  const terminal = createTerminal();
+  const controller = new AbortController();
+  const answer = Promise.withResolvers<boolean>();
+
+  terminal.stdout.write.mockImplementation((_text: string, done?: () => void) => done?.());
+
+  async function submit(_prompt: string, turn: TerminalTurn) {
+    answer.resolve(await turn.confirm("Run command?", turn.signal));
+  }
+
+  const running = startTerminal(
+    { ...terminal.options, signal: controller.signal, submit },
+    presentation,
+    undefined,
+    terminal,
+  );
+
+  try {
+    await vi.waitFor(() => expect(terminal.stdin.isRaw).toBe(true));
+    terminal.stdin.write("run\r");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    terminal.stdin.write("y");
+    terminal.stdin.write("\x1b");
+    await expect(answer.promise).resolves.toBe(false);
+  } finally {
+    controller.abort();
+    await running;
   }
 });
