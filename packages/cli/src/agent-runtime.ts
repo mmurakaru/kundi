@@ -158,6 +158,10 @@ function createTranscriptReader() {
   };
 }
 
+function printAnswer(text: string) {
+  if (text) stdout.write((stdout.isTTY ? escapeTerminalControls(text) : text) + "\n");
+}
+
 async function runPrompt(
   session: LocalAgentSession,
   prompt: string,
@@ -167,6 +171,8 @@ async function runPrompt(
   turn?: TerminalTurn,
 ) {
   const transcriptEntries = createTranscriptReader();
+  let partialAnswer = "";
+
   const loopResult = await runTracedAgentLoop({
     prompt,
     signal,
@@ -181,18 +187,20 @@ async function runPrompt(
 
         if (turn) {
           for (const entry of transcriptEntries(event.message)) turn.onMessage(entry);
-        } else if (event.message.role === "assistant" && event.message.text) {
-          const { text } = event.message;
-
-          stdout.write((stdout.isTTY ? escapeTerminalControls(text) : text) + "\n");
+        } else if (event.message.role === "assistant") {
+          partialAnswer = "";
+          printAnswer(event.message.text);
         }
       },
     },
     publishTrace: session.writeTrace,
     onText(text) {
-      turn?.onText(text);
+      if (turn) turn.onText(text);
+      else partialAnswer += text;
     },
   });
+
+  if (loopResult.kind === "failed" || loopResult.kind === "cancelled") printAnswer(partialAnswer);
 
   throwIfAgentRunStopped(loopResult, signal);
 }

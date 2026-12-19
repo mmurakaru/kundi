@@ -101,6 +101,25 @@ describe("CLI resume", () => {
     },
   );
 
+  it.each([
+    ["End early", 1],
+    ["Interrupt the stream", 130],
+  ] as const)("prints the partial answer once when the stream stops (%s)", async (prompt, code) => {
+    const { directory, invoke } = await setupSession();
+
+    await expect(invoke(directory, prompt)).rejects.toMatchObject({
+      code,
+      stdout: "Partial answer\n",
+    });
+
+    const next = await invoke(directory, "resume", "--last", "Continue");
+
+    expect(JSON.parse(next.stdout)).toMatchObject([
+      { role: "user", content: prompt },
+      { role: "user", content: "Continue" },
+    ]);
+  });
+
   it("prints only the corrected answer and replays it on resume", async () => {
     const { directory, invoke } = await setupSession();
     const answer = await invoke(directory, "Correct the draft");

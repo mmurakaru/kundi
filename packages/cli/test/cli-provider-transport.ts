@@ -22,6 +22,29 @@ function providerResponseStream(text: string, output: readonly object[] = []): R
   });
 }
 
+function partialResponse(prompt: string | undefined) {
+  if (prompt !== "End early" && prompt !== "Interrupt the stream") return undefined;
+
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const delta of ["Partial ", "answer"]) {
+        const event = { type: "response.output_text.delta", delta };
+
+        controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"));
+      }
+
+      if (prompt === "End early") controller.close();
+      else
+        setImmediate(() => {
+          process.emit("SIGINT", "SIGINT");
+          controller.close();
+        });
+    },
+  });
+
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+
 if (process.env["KUNDI_TEST_TERMINAL"] === "1") {
   Object.assign(process.stdin, { isTTY: true, setRawMode() {} });
   Object.assign(process.stdout, { isTTY: true, columns: 100, rows: 24 });
@@ -32,6 +55,10 @@ globalThis.fetch = async (target, options) => {
     const request = new Request(target, options);
     const { input, model } = replayRequest.parse(await request.json());
     const prompt = input.at(-1)?.content;
+
+    const partial = partialResponse(prompt);
+
+    if (partial) return partial;
 
     if (prompt === "Wait for cancellation") {
       return new Promise<Response>((_resolve, reject) => {
