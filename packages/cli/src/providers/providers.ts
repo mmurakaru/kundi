@@ -1,15 +1,16 @@
 import type { ToolDefinition } from "@kundi/tools";
 import { z } from "zod";
+import { providerDefaults } from "./defaults.ts";
 import { OPENAI_RESOURCE } from "./openai-oauth.ts";
 import { openAIAccessToken, signInWithOpenAI } from "./openai-sign-in.ts";
-import { responsesModel } from "./responses-model.ts";
+import { type ReasoningOptions, responsesModel } from "./responses-model.ts";
 import { signInWithXai, xaiAccessToken } from "./xai-sign-in.ts";
 
 export const XAI_RESOURCE = "https://api.x.ai/v1";
 export const providerName = z.enum(["openai", "xai"]);
 
-const DEFAULT_OPENAI_MODEL = "gpt-6.2-sol";
-const DEFAULT_GROK_MODEL = "grok-4.7";
+const DEFAULT_OPENAI_MODEL = providerDefaults.openai.defaultModel;
+const DEFAULT_GROK_MODEL = providerDefaults.xai.defaultModel;
 
 const openAIModelCatalog = z
   .object({
@@ -81,7 +82,7 @@ async function defaultOpenAIModel(accessToken: string, signal: AbortSignal): Pro
 export const providers = {
   openai: {
     login: signInWithOpenAI,
-    defaultModel: DEFAULT_OPENAI_MODEL,
+    ...providerDefaults.openai,
     async listModels(signal: AbortSignal) {
       return openAIModels(await openAIAccessToken(signal), signal);
     },
@@ -89,6 +90,7 @@ export const providers = {
       model: string | undefined,
       signal: AbortSignal,
       toolDefinitions: readonly ToolDefinition[] = [],
+      reasoning?: ReasoningOptions,
     ) {
       const token = await openAIAccessToken(signal);
 
@@ -97,12 +99,13 @@ export const providers = {
         token,
         model ?? (await defaultOpenAIModel(token, signal)),
         toolDefinitions,
+        reasoning,
       );
     },
   },
   xai: {
     login: signInWithXai,
-    defaultModel: DEFAULT_GROK_MODEL,
+    ...providerDefaults.xai,
     async listModels(signal: AbortSignal) {
       const token = await grokToken(signal);
 
@@ -118,10 +121,17 @@ export const providers = {
       model: string | undefined,
       signal: AbortSignal,
       toolDefinitions: readonly ToolDefinition[] = [],
+      reasoning?: ReasoningOptions,
     ) {
       const token = await grokToken(signal);
 
-      return responsesModel(XAI_RESOURCE, token, model ?? DEFAULT_GROK_MODEL, toolDefinitions);
+      return responsesModel(
+        XAI_RESOURCE,
+        token,
+        model ?? DEFAULT_GROK_MODEL,
+        toolDefinitions,
+        reasoning,
+      );
     },
   },
-};
+} as const;
