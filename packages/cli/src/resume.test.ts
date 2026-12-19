@@ -1,10 +1,12 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { createProviderTestDirectory } from "../test/provider-test-fixtures.ts";
+import { parseSessionHistory } from "./session-history.ts";
 
 const executeFile = promisify(execFile);
 const CLI_ENTRY = fileURLToPath(new URL("./cli.ts", import.meta.url));
@@ -18,22 +20,87 @@ async function setupSession() {
   await mkdir(join(state, "kundi"));
   await writeFile(join(state, "kundi", "config.json"), JSON.stringify({ provider: "xai" }));
 
+  const env = {
+    ...process.env,
+    XDG_CONFIG_HOME: state,
+    XDG_STATE_HOME: state,
+    XAI_API_KEY: "test-grok",
+    KUNDI_TEST_TRANSPORT_MODE: "resume",
+  };
+
   const invoke = (cwd: string, ...commandArguments: string[]) =>
     executeFile(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY, ...commandArguments], {
       cwd,
-      env: {
-        ...process.env,
-        XDG_CONFIG_HOME: state,
-        XDG_STATE_HOME: state,
-        XAI_API_KEY: "test-grok",
-        KUNDI_TEST_TRANSPORT_MODE: "resume",
-      },
+      env,
     });
 
-  return { directory, sessions, invoke };
+  return { directory, sessions, invoke, env };
 }
 
 describe("CLI resume", () => {
+  it.each(["Correct the draft", "Wait for cancellation"])(
+    "keeps the same conversation and provider after %s",
+    async (firstPrompt) => {
+      const { directory, sessions, env } = await setupSession();
+      const terminal = spawn(process.execPath, ["--import", CLI_TRANSPORT, CLI_ENTRY], {
+        cwd: directory,
+        env: { ...env, KUNDI_TEST_TERMINAL: "1", KUNDI_SOUND: "0", TERM: "xterm-256color" },
+      });
+      const closed = once(terminal, "close");
+      let screen = "";
+
+      terminal.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+        screen += chunk;
+      });
+      const waitForScreen = (text: string) =>
+        vi.waitFor(() => expect(screen).toContain(text), { timeout: 3000 });
+
+      const cancelled = firstPrompt === "Wait for cancellation";
+
+      try {
+        await waitForScreen("grok-4.7 / high");
+        terminal.stdin.write(firstPrompt + "\r");
+
+        if (cancelled) {
+          const [notice] = await once(terminal.stderr, "data");
+
+          expect(notice.toString()).toContain("Waiting for cancellation");
+          screen = "";
+          terminal.stdin.write("\x03");
+          await waitForScreen("0;stopped");
+          await waitForScreen("0;kundi");
+        } else {
+          await waitForScreen("state=done");
+        }
+
+        screen = "";
+        terminal.stdin.write("Which model?\r");
+        await waitForScreen("state=done");
+        terminal.stdin.write("\x03");
+        expect((await closed)[0]).toBe(0);
+      } finally {
+        if (terminal.exitCode === null) terminal.kill();
+      }
+
+      const saved = await readdir(sessions);
+      const [sessionId] = saved;
+
+      expect(saved).toHaveLength(1);
+      assert(sessionId);
+      expect(screen).toContain("kundi resume " + sessionId);
+      const log = await readFile(join(sessions, sessionId, "messages.jsonl"), "utf8");
+      const { header, messages } = parseSessionHistory(log);
+
+      expect(header.provider).toBe("xai");
+      expect(messages).toMatchObject([
+        { role: "user", text: firstPrompt },
+        ...(cancelled ? [] : [{ role: "assistant", text: "Reading the file" }]),
+        { role: "user", text: "Which model?" },
+        { role: "assistant", text: "xai grok-4.7" },
+      ]);
+    },
+  );
+
   it("prints only the corrected answer and replays it on resume", async () => {
     const { directory, invoke } = await setupSession();
     const answer = await invoke(directory, "Correct the draft");
