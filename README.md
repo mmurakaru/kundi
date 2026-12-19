@@ -1,5 +1,11 @@
 kundi - a lean coding agent.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/banner-light.svg">
+  <img src=".github/assets/banner-light.svg" alt="Kundi ready for input with the working directory, Git branch, model and reasoning effort in the footer" width="100%">
+</picture>
+
 ## Install
 
 See [package.json](package.json) for the supported Node.js versions.
