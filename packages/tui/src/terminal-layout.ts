@@ -97,12 +97,12 @@ export function terminalColors(red: string, green: string, blue: string) {
 
   const foreground = dark ? WHITE_TEXT : BLACK_TEXT;
   const opacity = 0.7;
-  const branch = background.map((level) =>
+  const dim = background.map((level) =>
     Math.round(255 * ((dark ? opacity : 0) + level * (1 - opacity))),
   );
 
   return {
     terminal: foreground + setCursorColor(dark ? "#f0eee9" : "#0f4c81"),
-    branch: { start: textColor(branch), end: foreground },
+    dim: { start: textColor(dim), end: foreground },
   };
 }

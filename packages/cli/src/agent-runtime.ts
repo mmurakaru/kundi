@@ -1,10 +1,10 @@
 import { stderr, stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
-import type { AgentMessage } from "@kundi/agent";
+import type { AgentMessage, AgentToolCall } from "@kundi/agent";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { TracedAgentLoopOptions } from "@kundi/agent/traced/types";
 import { createToolRegistry, type ShellApproval } from "@kundi/tools";
-import { escapeTerminalControls, type TerminalTurn } from "@kundi/tui";
+import { escapeTerminalControls, type TerminalTurn, type TranscriptEntry } from "@kundi/tui";
 import { throwIfAgentRunStopped } from "./agent-result.ts";
 import {
   withLocalAgentSession,
@@ -104,12 +104,28 @@ function shellApproval(interrupt: () => void): ShellApproval {
   };
 }
 
-function transcriptEntries(message: AgentMessage): string[] {
+function hasPath(value: AgentToolCall["arguments"]): value is { path: string } {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "path" in value &&
+    typeof value["path"] === "string"
+  );
+}
+
+function toolEntry(call: AgentToolCall): TranscriptEntry {
+  if (call.name === "read" && hasPath(call.arguments) && call.arguments.path)
+    return { readPath: call.arguments.path };
+
+  return call.name;
+}
+
+function transcriptEntries(message: AgentMessage): TranscriptEntry[] {
   switch (message.role) {
     case "user":
       return [message.text];
     case "assistant":
-      return [message.text, ...message.toolCalls.map((call) => call.name)];
+      return [message.text, ...message.toolCalls.map(toolEntry)];
     case "tool":
       return message.result.kind === "success" ? [] : [message.result.message];
   }

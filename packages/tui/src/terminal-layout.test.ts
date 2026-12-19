@@ -21,10 +21,10 @@ it("blends only the branch into the background and preserves footer alignment", 
   const dark = terminalColors("00", "00", "00");
   const light = terminalColors("ffff", "ffff", "ffff");
 
-  expect(footer(directory, "model", 21, dark.branch)).toBe(
+  expect(footer(directory, "model", 21, dark.dim)).toBe(
     "~/my repo \x1b[38;2;179;179;179mmain\x1b[38;2;255;255;255m  model",
   );
-  expect(footer(directory, "model", 12, light.branch)).toBe(
+  expect(footer(directory, "model", 12, light.dim)).toBe(
     "… \x1b[38;2;77;77;77mmain\x1b[38;2;0;0;0m model",
   );
 });

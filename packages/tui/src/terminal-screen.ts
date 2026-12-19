@@ -1,3 +1,4 @@
+import type { TranscriptEntry } from "./terminal.types.ts";
 import type { ScreenState } from "./terminal-state.ts";
 import { footer, wrapText } from "./terminal-layout.ts";
 
@@ -48,20 +49,41 @@ function visibleTranscript(state: ScreenState, history: string[], width: number,
   return { lines, scroll };
 }
 
+function isText(entry: TranscriptEntry): entry is string {
+  return typeof entry === "string";
+}
+
+function wrapEntry(entry: TranscriptEntry, width: number, style: ScreenState["dimStyle"]) {
+  if (isText(entry)) return wrapText(entry, width).lines;
+
+  const path = entry.readPath.replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+  const prefix = "read ";
+  const { lines } = wrapText(prefix + path, width);
+
+  return lines.map((line, index) => {
+    const start = index === 0 ? prefix.length : 0;
+
+    return line.slice(0, start) + style.start + line.slice(start) + style.end;
+  });
+}
+
 export function createRenderer() {
   let wrappedHistory: string[] = [];
   let wrappedEntries = 0;
   let historyWidth = 0;
 
-  function wrapHistory(history: string[], width: number) {
-    if (historyWidth !== width) {
+  let historyColor = "";
+
+  function wrapHistory({ history, dimStyle }: ScreenState, width: number) {
+    if (historyWidth !== width || historyColor !== dimStyle.start) {
+      historyColor = dimStyle.start;
       historyWidth = width;
       wrappedHistory = [];
       wrappedEntries = 0;
     }
 
     for (const entry of history.slice(wrappedEntries)) {
-      for (const line of wrapText(entry, width).lines) wrappedHistory.push(line);
+      for (const line of wrapEntry(entry, width, dimStyle)) wrappedHistory.push(line);
       wrappedHistory.push("");
     }
     wrappedEntries = history.length;
@@ -76,7 +98,7 @@ export function createRenderer() {
     const inputHeight = rows - 2;
     const input = layoutInput(state, width, inputHeight);
     const top = inputHeight - input.lines.length;
-    const history = wrapHistory(state.history, width);
+    const history = wrapHistory(state, width);
     const transcript = visibleTranscript(state, history, width, top);
 
     for (const [row, line] of transcript.lines.entries()) frame[row] = line;
@@ -84,7 +106,7 @@ export function createRenderer() {
 
     const model = state.effort ? `${state.model} / ${state.effort}` : state.model;
 
-    frame[rows - 1] = footer(state.directory, model, width, state.branchStyle);
+    frame[rows - 1] = footer(state.directory, model, width, state.dimStyle);
 
     return {
       scroll: transcript.scroll,

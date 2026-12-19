@@ -14,6 +14,7 @@ import type {
   Presentation,
   TerminalOptions,
   TerminalStreams,
+  TranscriptEntry,
   UpdatePresentation,
 } from "./terminal.types.ts";
 
@@ -100,7 +101,7 @@ function createDisplay(
       if (repaint && background) {
         const colors = presentation.terminalColors(...background);
 
-        screen.branchStyle = colors.branch;
+        screen.dimStyle = colors.dim;
         stdout.write(colors.terminal);
       }
 
@@ -138,7 +139,7 @@ function createDisplay(
       const replacement = next.createRenderer();
       const colors = background && next.terminalColors(...background);
 
-      if (colors) screen.branchStyle = colors.branch;
+      if (colors) screen.dimStyle = colors.dim;
 
       const output = writeFrame(replacement, stdout.columns, stdout.rows);
 
@@ -227,10 +228,10 @@ function createSession(
     }
   }
 
-  function onMessage(text: string) {
+  function onMessage(entry: TranscriptEntry) {
     screen.streaming = "";
 
-    if (text) screen.history.push(text);
+    if (entry) screen.history.push(entry);
 
     display.drawStream();
   }

@@ -5,7 +5,7 @@ import { startTerminal } from "./terminal.ts";
 import type { TerminalOptions, UpdatePresentation } from "./terminal.types.ts";
 
 export { escapeTerminalControls } from "./terminal-text.ts";
-export type { TerminalOptions, TerminalTurn } from "./terminal.types.ts";
+export type { TerminalOptions, TerminalTurn, TranscriptEntry } from "./terminal.types.ts";
 
 const FIRST_FRAME_DELAY = 16;
 

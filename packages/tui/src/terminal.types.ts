@@ -19,11 +19,13 @@ export type Presentation = typeof import("./terminal-screen.ts");
 export type UpdatePresentation = (next: Presentation) => void;
 export type BackgroundColor = [red: string, green: string, blue: string];
 
+export type TranscriptEntry = string | { readPath: string };
+
 export type TerminalTurn = {
   signal: AbortSignal;
   onEffort: (effort: string) => void;
   onText: (text: string) => void;
-  onMessage: (text: string) => void;
+  onMessage: (entry: TranscriptEntry) => void;
   confirm: (request: string, signal: AbortSignal) => Promise<boolean>;
 };
 
@@ -32,7 +34,7 @@ export type DirectoryLabel = { path: string; branch: string };
 export type TerminalOptions = {
   onReady?: () => void;
   onExit?: () => void;
-  history?: string[];
+  history?: TranscriptEntry[];
   directoryLabel: () => Promise<DirectoryLabel>;
   model: string;
   effort: string | undefined;

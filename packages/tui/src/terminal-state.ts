@@ -1,4 +1,4 @@
-import type { DirectoryLabel } from "./terminal.types.ts";
+import type { DirectoryLabel, TranscriptEntry } from "./terminal.types.ts";
 import { emptyPrompt } from "./terminal-editor.ts";
 import type { createRenderer } from "./terminal-screen.ts";
 import {
@@ -18,11 +18,11 @@ export function createScreenState(
   directory: DirectoryLabel,
   model: string,
   effort?: string,
-  history: string[] = [],
+  history: TranscriptEntry[] = [],
 ) {
   return {
     directory,
-    branchStyle: { start: DIM_TEXT, end: NORMAL_INTENSITY },
+    dimStyle: { start: DIM_TEXT, end: NORMAL_INTENSITY },
     model,
     effort,
     history: [...history],

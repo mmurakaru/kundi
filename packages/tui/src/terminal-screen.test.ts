@@ -57,3 +57,20 @@ describe("terminal screen", () => {
     expect(top.cursorRow).toBe(1);
   });
 });
+
+it("dims each wrapped read path without styling adjacent messages", () => {
+  const state = createScreenState({ path: "~/project", branch: "" }, "model");
+  const render = createRenderer();
+
+  state.history.push({ readPath: "my notes.md" }, "read plain text");
+  const initial = render(state, 12, 12);
+
+  expect(initial.frame.slice(0, 4)).toEqual([
+    "read \x1b[2mmy no\x1b[22m",
+    "\x1b[2mtes.md\x1b[22m",
+    "",
+    "read plain",
+  ]);
+  state.dimStyle = { start: "\x1b[38;2;77;77;77m", end: "\x1b[38;2;0;0;0m" };
+  expect(render(state, 12, 12).frame[0]).toBe("read \x1b[38;2;77;77;77mmy no\x1b[38;2;0;0;0m");
+});
