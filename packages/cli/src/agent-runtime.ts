@@ -123,34 +123,31 @@ async function runPrompt(
   signal: AbortSignal,
   turn?: TerminalTurn,
 ) {
-  let wroteText = false;
   const loopResult = await runTracedAgentLoop({
     prompt,
     signal,
     model,
     tools,
-    sessionLog: turn
-      ? {
-          ...session.log,
-          async append(event) {
-            await session.log.append(event);
+    sessionLog: {
+      ...session.log,
+      async append(event) {
+        await session.log.append(event);
 
-            if (event.kind !== "message_added") return;
+        if (event.kind !== "message_added" || event.message.role === "user") return;
 
-            if (event.message.role !== "user")
-              for (const entry of transcriptEntries(event.message)) turn.onMessage(entry);
-          },
+        if (turn) {
+          for (const entry of transcriptEntries(event.message)) turn.onMessage(entry);
+        } else if (event.message.role === "assistant" && event.message.text) {
+          const { text } = event.message;
+
+          stdout.write((stdout.isTTY ? escapeTerminalControls(text) : text) + "\n");
         }
-      : session.log,
+      },
+    },
     publishTrace: session.writeTrace,
     onText(text) {
-      if (turn) return turn.onText(text);
-
-      wroteText = true;
-      stdout.write(stdout.isTTY ? escapeTerminalControls(text) : text);
+      turn?.onText(text);
     },
-  }).finally(() => {
-    if (wroteText) stdout.write("\n");
   });
 
   throwIfAgentRunStopped(loopResult, signal);

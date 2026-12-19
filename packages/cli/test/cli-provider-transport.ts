@@ -27,6 +27,12 @@ globalThis.fetch = async (target, options) => {
     const request = new Request(target, options);
     const { input, model } = replayRequest.parse(await request.json());
 
+    if (input.at(-1)?.content === "Correct the draft") {
+      return providerResponseStream("Checking", [
+        { type: "message", content: [{ type: "output_text", text: "Reading the file" }] },
+      ]);
+    }
+
     if (input.at(-1)?.content === "Which model?" && request.url === `${XAI_RESOURCE}/responses`)
       return providerResponseStream(`xai ${model}`);
 

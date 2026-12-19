@@ -34,6 +34,20 @@ async function setupSession() {
 }
 
 describe("CLI resume", () => {
+  it("prints only the corrected answer and replays it on resume", async () => {
+    const { directory, invoke } = await setupSession();
+    const answer = await invoke(directory, "Correct the draft");
+
+    expect(answer.stdout).toBe("Reading the file\n");
+    const next = await invoke(directory, "resume", "--last", "Continue");
+
+    expect(JSON.parse(next.stdout)).toMatchObject([
+      { role: "user", content: "Correct the draft" },
+      { role: "assistant", content: "Reading the file" },
+      { role: "user", content: "Continue" },
+    ]);
+  });
+
   it("replays saved tool results and writes a new trace in the same session", async () => {
     const { directory, sessions, invoke } = await setupSession();
 
