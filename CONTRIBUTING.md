@@ -28,10 +28,18 @@ Start an interactive session.
 pnpm kundi:dev
 ```
 
-Run a prompt.
+Start an interactive session with or without a prompt.
 
 ```bash
+pnpm kundi
+# or
 pnpm kundi "List all available agent tools"
+```
+
+Print the answer and exit.
+
+```bash
+pnpm kundi prompt "List all available agent tools"
 ```
 
 Set the default provider.
