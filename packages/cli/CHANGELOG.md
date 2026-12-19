@@ -1,5 +1,17 @@
 # @kundi/cli
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- 572d066: Start an interactive terminal session when running `kundi` without a prompt.
+
+### Patch Changes
+
+- fe575c7: Update `jose` to 6.3.1 for OpenAI token verification.
+- Updated dependencies [572d066]
+  - @kundi/tui@0.1.0-beta.1
+
 ## 0.1.0-beta.7
 
 ### Minor Changes
