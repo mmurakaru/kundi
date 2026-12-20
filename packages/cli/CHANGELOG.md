@@ -1,5 +1,19 @@
 # @kundi/cli
 
+## 0.1.0-beta.10
+
+### Minor Changes
+
+- 6c9dc45: Use `kundi config set prompt-alignment left` to align submitted prompts on the left.
+  The default is `right`.
+- 6c9dc45: Show submitted prompts in rounded bubbles with a Unicode outline on terminals without Kitty graphics.
+
+### Patch Changes
+
+- 6c9dc45: Use `gpt-6.3-astra` with medium reasoning effort by default for OpenAI.
+- Updated dependencies [6c9dc45]
+  - @kundi/tui@0.1.0-beta.3
+
 ## 0.1.0-beta.9
 
 ### Minor Changes
