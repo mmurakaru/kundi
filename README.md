@@ -44,13 +44,6 @@ Set the default provider.
 kundi config set provider xai
 ```
 
-Align submitted prompts on the left.
-Use `right` to restore the default.
-
-```bash
-kundi config set prompt-alignment left
-```
-
 ## Tools
 
 | Action                          | Tool    |
