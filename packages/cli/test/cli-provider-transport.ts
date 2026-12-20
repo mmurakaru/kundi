@@ -120,7 +120,7 @@ globalThis.fetch = async (target, options) => {
         models: [
           { slug: "fixture-model", visibility: "list" },
           { slug: "hidden-model", visibility: "hidden" },
-          { slug: "gpt-6.2-sol", visibility: "list" },
+          { slug: "gpt-6.3-astra", visibility: "list" },
         ],
       });
     case `${OPENAI_RESOURCE}/responses`:

@@ -6,7 +6,7 @@ import { createRenderer } from "../presentation/terminal-screen.ts";
 describe("terminal state", () => {
   it("grows upward without moving the footer or redrawing it on each key", () => {
     const screen = createScreenState({ path: "~/kundi", branch: "" }, "grok-4.7", "medium");
-    const writeFrame = createScreenWriter(screen);
+    const { writeFrame } = createScreenWriter(screen);
     const renderer = createRenderer();
     const initial = writeFrame(renderer, 42, 12);
 
@@ -27,7 +27,7 @@ describe("terminal state", () => {
 
   it("keeps the transcript, stream and draft when the renderer changes", () => {
     const screen = createScreenState({ path: "~/kundi", branch: "" }, "model");
-    const writeFrame = createScreenWriter(screen);
+    const { writeFrame } = createScreenWriter(screen);
 
     screen.history.push("Question");
     screen.streaming = "Partial answer";
@@ -49,7 +49,7 @@ describe("terminal state", () => {
     const screen = createScreenState({ path: control, branch: "" }, control);
 
     screen.history.push(control);
-    const writeFrame = createScreenWriter(screen);
+    const { writeFrame } = createScreenWriter(screen);
 
     screen.prompt = insertText(emptyPrompt, control);
     const output = writeFrame(createRenderer(), 60, 15);
@@ -60,7 +60,7 @@ describe("terminal state", () => {
 
   it("requires the whole command to fit before approval", () => {
     const screen = createScreenState({ path: "~/kundi", branch: "" }, "model");
-    const writeFrame = createScreenWriter(screen);
+    const { writeFrame } = createScreenWriter(screen);
 
     screen.approval = "Run shell command? " + "command ".repeat(20) + "[y/N]";
     expect(writeFrame(createRenderer(), 32, 8)).toContain("Resize to review");
@@ -68,4 +68,28 @@ describe("terminal state", () => {
     expect(writeFrame(createRenderer(), 100, 24)).toContain("[y/N]");
     expect(screen.approvalVisible).toBe(true);
   });
+});
+
+it("reuses prompt images while scrolling and clears them when the viewport shrinks", () => {
+  const screen = createScreenState({ path: "~/kundi", branch: "" }, "model");
+  const { writeFrame } = createScreenWriter(screen);
+  const render = createRenderer();
+
+  screen.graphics = true;
+  screen.history.push({ prompt: "hello" }, "one\ntwo\nthree\nfour\nfive");
+  expect(writeFrame(render, 40, 8)).not.toContain("a=p");
+  screen.scroll.position = 0;
+  const first = writeFrame(render, 40, 8);
+
+  expect(first).toContain("a=t");
+  expect(first).toContain("a=p");
+  expect(writeFrame(render, 40, 8)).not.toContain("\x1b_G");
+  screen.scroll.position = 1;
+  const moved = writeFrame(render, 40, 8);
+
+  expect(moved).toContain("a=d,d=i");
+  expect(moved).toContain("a=p");
+  expect(moved).not.toContain("a=t");
+  expect(writeFrame(render, 10, 5)).toContain("a=d,d=I");
+  expect(writeFrame(render, 40, 8)).toContain("a=t");
 });

@@ -1,8 +1,9 @@
 import { stdout } from "node:process";
 import type { CommandContext } from "../command.types.ts";
-import { CONFIG_HELP_TEXT, CONFIG_SET_HELP_TEXT, SET_PROVIDER_USAGE } from "../help.ts";
+import { isPromptAlignment } from "../configuration.ts";
+import { CONFIG_HELP_TEXT, CONFIG_SET_HELP_TEXT, CONFIG_SET_USAGE } from "../help.ts";
 import { isProviderName } from "../providers/defaults.ts";
-import { saveDefaultProvider } from "../save-configuration.ts";
+import { saveConfiguration } from "../save-configuration.ts";
 
 export async function run({ commandArguments, values, signal }: CommandContext) {
   const [operation, key, value, ...unexpected] = commandArguments;
@@ -20,15 +21,20 @@ export async function run({ commandArguments, values, signal }: CommandContext) 
 
   if (
     operation !== "set" ||
-    key !== "provider" ||
-    !isProviderName(value) ||
     unexpected.length > 0 ||
     values.provider !== undefined ||
     values.model !== undefined
   ) {
-    throw new Error(`Usage: ${SET_PROVIDER_USAGE}`);
+    throw new Error(`Usage: ${CONFIG_SET_USAGE}`);
   }
 
-  await saveDefaultProvider(value, signal);
+  if (key === "provider" && isProviderName(value)) {
+    await saveConfiguration({ provider: value }, signal);
+  } else if (key === "prompt-alignment" && isPromptAlignment(value)) {
+    await saveConfiguration({ promptAlignment: value }, signal);
+  } else {
+    throw new Error(`Usage: ${CONFIG_SET_USAGE}`);
+  }
+
   stdout.write(`${value}\n`);
 }

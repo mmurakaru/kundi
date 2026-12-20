@@ -1,5 +1,5 @@
 export const providerDefaults = {
-  openai: { defaultModel: "gpt-6.2-sol", effort: "medium" },
+  openai: { defaultModel: "gpt-6.3-astra", effort: "medium" },
   xai: { defaultModel: "grok-4.7", effort: "high" },
 } as const;
 

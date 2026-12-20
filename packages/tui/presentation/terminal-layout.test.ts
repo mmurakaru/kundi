@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { footer, terminalColors, wrapText } from "./terminal-layout.ts";
+import { footer, terminalColors, wrapPromptLines, wrapText } from "./terminal-layout.ts";
 
 describe("terminal layout", () => {
   it("keeps wide characters intact at a wrap and places the caret after a full row", () => {
@@ -27,4 +27,9 @@ it("blends only the branch into the background and preserves footer alignment", 
   expect(footer(directory, "model", 12, light.dim)).toBe(
     "… \x1b[38;2;77;77;77mmain\x1b[38;2;0;0;0m model",
   );
+});
+
+it("wraps escaped controls and respects explicit breaks at the prompt width", () => {
+  expect(wrapPromptLines("hello \nnext", 5)).toEqual(["hello", "next"]);
+  expect(wrapPromptLines("\x1b", 3)).toEqual(["\\u0", "01b"]);
 });

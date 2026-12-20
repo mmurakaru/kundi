@@ -1,7 +1,8 @@
 import stringWidth from "fast-string-width";
+import { placeEdge, type PromptEdge } from "../src/terminal-graphics.ts";
 import type { TranscriptEntry } from "../src/terminal.types.ts";
 import type { ScreenState } from "../src/terminal-state.ts";
-import { footer, wrapText } from "./terminal-layout.ts";
+import { footer, wrapPromptLines, wrapText } from "./terminal-layout.ts";
 
 export { terminalColors } from "./terminal-layout.ts";
 
@@ -30,7 +31,14 @@ function layoutInput(state: ScreenState, width: number, height: number) {
   };
 }
 
-function visibleTranscript(state: ScreenState, history: string[], width: number, height: number) {
+type TranscriptRow = string | PromptEdge;
+
+function visibleTranscript(
+  state: ScreenState,
+  history: TranscriptRow[],
+  width: number,
+  height: number,
+) {
   const stream = state.streaming ? wrapText(state.streaming, width).lines : [];
   const totalRows = history.length + stream.length;
   const maximum = Math.max(0, totalRows - height);
@@ -49,24 +57,45 @@ function visibleTranscript(state: ScreenState, history: string[], width: number,
   return { lines, scroll: { position: start, maximum, page: Math.max(1, height - 1) } };
 }
 
-function isText(entry: TranscriptEntry): entry is string {
+function isText(entry: TranscriptEntry | PromptEdge): entry is string {
   return typeof entry === "string";
 }
 
-function wrapEntry(entry: TranscriptEntry, width: number, style: ScreenState["dimStyle"]) {
-  if (isText(entry)) return wrapText(entry, width).lines;
+function wrapPrompt(prompt: string, width: number, state: ScreenState): TranscriptRow[] {
+  const style = state.promptStyle;
+  const lines = wrapPromptLines(prompt, Math.floor(width * 0.7) - 4);
+  const contentWidth = lines.reduce((longest, line) => Math.max(longest, stringWidth(line)), 0);
+  const bubbleWidth = contentWidth + 4;
+  const offset = state.promptAlignment === "right" ? width - bubbleWidth : 0;
+  const indent = " ".repeat(offset);
+  const padded = lines.map((line) => line + " ".repeat(contentWidth - stringWidth(line)));
 
-  if ("prompt" in entry) {
-    const contentWidth = width - 1;
-    const border = style.start + "▕" + style.end;
-
-    return wrapText(entry.prompt, contentWidth).lines.map((line) => {
-      const padding = " ".repeat(Math.max(0, contentWidth - stringWidth(line)));
-
-      return line + padding + border;
-    });
+  if (state.graphics) {
+    return [
+      { side: "top", offset, width: bubbleWidth },
+      ...padded.map((line) => indent + style.fill + "  " + line + "  " + style.reset),
+      { side: "bottom", offset, width: bubbleWidth },
+    ];
   }
 
+  const outline = indent + style.outline;
+  const rule = "─".repeat(contentWidth + 2);
+  const left = outline + "│" + style.reset + " ";
+  const right = " " + style.outline + "│" + style.reset;
+
+  return [
+    outline + "╭" + rule + "╮" + style.reset,
+    ...padded.map((line) => left + line + right),
+    outline + "╰" + rule + "╯" + style.reset,
+  ];
+}
+
+function wrapEntry(entry: TranscriptEntry, width: number, state: ScreenState) {
+  if (isText(entry)) return wrapText(entry, width).lines;
+
+  if ("prompt" in entry) return wrapPrompt(entry.prompt, width, state);
+
+  const style = state.dimStyle;
   const path = entry.readPath.replaceAll("\n", "\\n").replaceAll("\t", "\\t");
   const prefix = "read ";
   const { lines } = wrapText(prefix + path, width);
@@ -79,14 +108,20 @@ function wrapEntry(entry: TranscriptEntry, width: number, style: ScreenState["di
 }
 
 export function createRenderer() {
-  let wrappedHistory: string[] = [];
+  let wrappedHistory: TranscriptRow[] = [];
   let wrappedEntries = 0;
   let historyWidth = 0;
 
   let historyColor = "";
+  let historyStyle = "";
 
-  function wrapHistory({ history, dimStyle }: ScreenState, width: number) {
-    if (historyWidth !== width || historyColor !== dimStyle.start) {
+  function wrapHistory(state: ScreenState, width: number) {
+    const { history, dimStyle, promptStyle } = state;
+
+    const style = state.promptAlignment + (state.graphics ? promptStyle.fill : promptStyle.outline);
+
+    if (historyWidth !== width || historyColor !== dimStyle.start || historyStyle !== style) {
+      historyStyle = style;
       historyColor = dimStyle.start;
       historyWidth = width;
       wrappedHistory = [];
@@ -94,7 +129,7 @@ export function createRenderer() {
     }
 
     for (const entry of history.slice(wrappedEntries)) {
-      for (const line of wrapEntry(entry, width, dimStyle)) wrappedHistory.push(line);
+      for (const line of wrapEntry(entry, width, state)) wrappedHistory.push(line);
       wrappedHistory.push("");
     }
     wrappedEntries = history.length;
@@ -112,7 +147,12 @@ export function createRenderer() {
     const history = wrapHistory(state, width);
     const transcript = visibleTranscript(state, history, width, top);
 
-    for (const [row, line] of transcript.lines.entries()) frame[row] = line;
+    let placements = "";
+
+    for (const [row, line] of transcript.lines.entries()) {
+      if (isText(line)) frame[row] = line;
+      else placements += placeEdge(line, row + 1, margin);
+    }
     for (const [row, line] of input.lines.entries()) frame[top + row] = line;
 
     const model = state.effort ? `${state.model} / ${state.effort}` : state.model;
@@ -123,6 +163,7 @@ export function createRenderer() {
       scroll: transcript.scroll,
       approvalVisible: input.approvalVisible,
       frame,
+      placements,
       margin,
       top,
       cursorRow: input.cursorRow,

@@ -3,7 +3,8 @@ import type { MockScenario } from "./mock.types.ts";
 export const PROMPT_USAGE = 'kundi prompt [--provider <openai|xai>] [--model <model>] "prompt"';
 export const RESUME_USAGE = 'kundi resume (--last | <session-id>) "prompt"';
 export const MODELS_USAGE = "kundi models [--provider <openai|xai>]";
-export const SET_PROVIDER_USAGE = "kundi config set provider <openai|xai>";
+export const CONFIG_SET_USAGE = `kundi config set provider <openai|xai>
+  kundi config set prompt-alignment <left|right>`;
 export const HELP_TEXT = `A lean coding agent.
 
 Usage:
@@ -81,10 +82,10 @@ Commands:
 Options:
   -h, --help  help for config
 `;
-export const CONFIG_SET_HELP_TEXT = `Set the default provider
+export const CONFIG_SET_HELP_TEXT = `Set a configuration value
 
 Usage:
-  ${SET_PROVIDER_USAGE}
+  ${CONFIG_SET_USAGE}
 
 Options:
   -h, --help  help for set

@@ -35,6 +35,7 @@ export type TerminalOptions = {
   onReady?: () => void;
   onExit?: () => void;
   history?: TranscriptEntry[];
+  promptAlignment?: "left" | "right" | undefined;
   initialPrompt?: string | undefined;
   directoryLabel: () => Promise<DirectoryLabel>;
   model: string;

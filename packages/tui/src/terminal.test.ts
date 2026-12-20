@@ -272,3 +272,56 @@ it("scrolls by line and page without editing the draft", async () => {
     await running;
   }
 });
+
+it("switches from outlines only on a successful graphics reply without editing the draft", async () => {
+  const terminal = createTerminal();
+  const submit = vi.fn(async () => {});
+  const options = { ...terminal.options, history: [{ prompt: "hello" }], submit };
+  const running = startTerminal(options, presentation, undefined, terminal);
+
+  const output = () => terminal.stdout.write.mock.calls.map(([text]) => text).join("");
+
+  try {
+    await vi.waitFor(() => expect(output()).toContain("╭"));
+    terminal.stdin.write("bef\x1b_Gi=42;EINVAL\x1b\\");
+    expect(output()).not.toContain("\x1b_Ga=t");
+    terminal.stdin.write("\x1b_");
+    terminal.stdin.write("Gi=42;O");
+    terminal.stdin.write("K\x1b");
+    terminal.stdin.write("\\ore\x1b]11;rgb:00/00/00\x07");
+    expect(output()).toContain("\x1b_Ga=p");
+    expect(output()).toContain("\x1b[48;2;19;19;19m");
+    terminal.stdout.write.mockClear();
+    terminal.stdout.columns = 72;
+    terminal.stdout.emit("resize");
+    expect(output()).toContain("a=p");
+    terminal.stdout.write.mockClear();
+    terminal.stdin.write("\x1b]11;rgb:00/00/00\x07");
+    expect(output()).not.toContain("a=t");
+    terminal.stdin.write("\r");
+    expect(submit).toHaveBeenCalledWith("before", expect.anything());
+  } finally {
+    terminal.stdin.write("\x04");
+    terminal.stdin.end();
+    await running;
+  }
+  expect(terminal.stdout.write).toHaveBeenLastCalledWith(expect.stringContaining("a=d,d=I"));
+});
+
+it("keeps complete and unfinished graphics replies in a paste and accepts subsequent keys", async () => {
+  const terminal = createTerminal();
+  const submit = vi.fn(async () => {});
+  const running = startTerminal({ ...terminal.options, submit }, presentation, undefined, terminal);
+  const captured = "before\x1b_Gi=42;OK\x1b\\after\x1b_Gunfinished";
+
+  try {
+    await vi.waitFor(() => expect(terminal.stdin.isRaw).toBe(true));
+    terminal.stdin.write("start\x1b[20");
+    terminal.stdin.write("0~" + captured + "\x1b[2");
+    terminal.stdin.write("01~end\r");
+    expect(submit).toHaveBeenCalledWith("start" + captured + "end", expect.anything());
+  } finally {
+    terminal.stdin.end();
+    await running;
+  }
+});

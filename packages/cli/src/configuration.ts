@@ -2,12 +2,17 @@ import { join } from "node:path";
 import { kundiDirectory, readLocalFile } from "./local-files.ts";
 import { isProviderName, type ProviderName } from "./providers/defaults.ts";
 
-type Configuration = {
+export type Configuration = {
+  promptAlignment?: "left" | "right";
   provider?: ProviderName;
   models?: Partial<Record<ProviderName, string>>;
 };
 
 export const configurationFile = join(kundiDirectory("config"), "config.json");
+
+export function isPromptAlignment(value: unknown): value is "left" | "right" {
+  return value === "left" || value === "right";
+}
 
 function isModel(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -21,6 +26,8 @@ function isConfiguration(value: unknown): value is Configuration {
     (typeof value.provider !== "string" || !isProviderName(value.provider))
   )
     return false;
+
+  if ("promptAlignment" in value && !isPromptAlignment(value.promptAlignment)) return false;
 
   if (!("models" in value)) return true;
 
