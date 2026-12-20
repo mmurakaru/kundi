@@ -406,7 +406,7 @@ describe("CLI provider selection", () => {
 });
 
 describe("CLI configuration", () => {
-  it("documents and sets the default provider without contacting a provider", async () => {
+  it("saves prompt alignment and provider settings independently", async () => {
     // Arrange
     const directory = await createProviderTestDirectory();
     const configHome = join(directory, "config");
@@ -434,6 +434,7 @@ describe("CLI configuration", () => {
     const help = await invoke(["--help"]);
     const configHelp = await invoke(["config", "--help"]);
     const setHelp = await invoke(["config", "set", "--help"]);
+    const alignment = await invoke(["config", "set", "prompt-alignment", "left"]);
     const selected = await invoke(["config", "set", "provider", "xai"]);
 
     // Assert
@@ -447,8 +448,13 @@ describe("CLI configuration", () => {
     expect(configHelp.stdout).toContain("help for config");
     expect(setHelp.stdout).toContain("kundi config set provider <openai|xai>");
     expect(setHelp.stdout).toContain("help for set");
+    expect(alignment.stdout).toBe("left\n");
     expect(selected.stdout).toBe("xai\n");
+    await expect(invoke(["config", "set", "prompt-alignment", "center"])).rejects.toMatchObject({
+      code: 1,
+    });
     expect(JSON.parse(await readFile(configFile, "utf8"))).toEqual({
+      promptAlignment: "left",
       provider: "xai",
       models: { openai: "fixture-model" },
     });

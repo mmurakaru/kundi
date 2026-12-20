@@ -83,6 +83,7 @@ export async function runProviderPrompt(
   await runTerminal({
     directoryLabel: () => directoryLabel(directory),
     history: previous?.history ?? [],
+    promptAlignment: saved.promptAlignment,
     initialPrompt: request.prompt,
     onReady() {
       void playStartupSound().catch(() => undefined);

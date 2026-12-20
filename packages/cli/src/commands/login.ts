@@ -3,7 +3,7 @@ import type { CommandContext } from "../command.types.ts";
 import { readConfiguration } from "../configuration.ts";
 import { parseProviderName } from "../providers/defaults.ts";
 import { providers } from "../providers/providers.ts";
-import { saveDefaultProvider } from "../save-configuration.ts";
+import { saveConfiguration } from "../save-configuration.ts";
 
 export async function run({ commandArguments, values, signal }: CommandContext) {
   const [selectedProvider, ...extra] = commandArguments;
@@ -17,6 +17,6 @@ export async function run({ commandArguments, values, signal }: CommandContext) 
   );
 
   await providers[provider].login(signal);
-  await saveDefaultProvider(provider, signal);
+  await saveConfiguration({ provider }, signal);
   stderr.write(`Selected provider ${provider}\n`);
 }
