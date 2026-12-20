@@ -80,7 +80,7 @@ describe("OpenAI provider", () => {
     });
 
     await expect(requests[0]?.json()).resolves.toMatchObject({
-      model: "gpt-6.2-sol",
+      model: "gpt-6.3-astra",
       reasoning: { effort: "medium" },
     });
     expect(onEffort).toHaveBeenCalledWith("high");
@@ -197,7 +197,7 @@ describe("OpenAI provider", () => {
         return Response.json({
           models: [
             { slug: "gpt-6.2-astra", visibility: "list" },
-            { slug: "gpt-6.2-sol", visibility: "list" },
+            { slug: "gpt-6.3-astra", visibility: "list" },
           ],
         });
       }
@@ -220,7 +220,7 @@ describe("OpenAI provider", () => {
       ["https://api.openai.com/v1/responses", "Bearer test-access"],
     ]);
     await expect(requests[1]?.json()).resolves.toMatchObject({
-      model: "gpt-6.2-sol",
+      model: "gpt-6.3-astra",
       input: [{ role: "user", content: "Hello" }],
       store: false,
       stream: true,
@@ -236,7 +236,7 @@ describe("OpenAI provider", () => {
       Response.json({
         models: [
           { slug: "gpt-6.2-astra", visibility: "list" },
-          { slug: "gpt-6.2-sol", visibility: "hidden" },
+          { slug: "gpt-6.3-astra", visibility: "hidden" },
         ],
       }),
     );

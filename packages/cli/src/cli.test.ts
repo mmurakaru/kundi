@@ -60,7 +60,7 @@ describe("CLI models", () => {
 
     expect(result.stdout).toBe("grok-4.7 (default)\nfixture-grok\n");
 
-    expect(override.stdout).toBe("fixture-model (default)\ngpt-6.2-sol\n");
+    expect(override.stdout).toBe("fixture-model (default)\ngpt-6.3-astra\n");
     expect(result.stderr).toBe("");
 
     await writeFile(
