@@ -1,10 +1,38 @@
 import type { DirectoryLabel } from "../src/terminal.types.ts";
 import stringWidth from "fast-string-width";
 
-import { BLACK_TEXT, setCursorColor, textColor, WHITE_TEXT } from "../src/terminal-sequences.ts";
+import {
+  BLACK_TEXT,
+  promptColors,
+  setCursorColor,
+  textColor,
+  WHITE_TEXT,
+} from "../src/terminal-sequences.ts";
 import { escapeTerminalControls, graphemes } from "../src/terminal-text.ts";
 
 export function wrapText(text: string, width: number, cursor?: number) {
+  return wrapLines(text, width, { cursor });
+}
+
+export function wrapPromptLines(text: string, width: number) {
+  const visible = escapeTerminalControls(text.replaceAll("\r\n", "\n"));
+
+  return wrapLines(visible, width, { words: true }).lines;
+}
+
+function wordBreak(line: string, remaining: number) {
+  const space = line.lastIndexOf(" ");
+
+  if (space <= 0 || !line.slice(0, space).trim()) return -1;
+
+  return stringWidth(line.slice(space + 1)) <= remaining ? space : -1;
+}
+
+function wrapLines(
+  text: string,
+  width: number,
+  { cursor, words }: { cursor?: number | undefined; words?: boolean },
+) {
   if (text.length < width && /^[ -~]*$/.test(text))
     return { lines: [text], cursorRow: 0, cursorColumn: cursor ?? 0 };
 
@@ -20,9 +48,20 @@ export function wrapText(text: string, width: number, cursor?: number) {
     const cells = stringWidth(character);
 
     if (column + cells > width && character !== "\n") {
-      lines.push(line);
-      line = "";
-      column = 0;
+      if (words && character === " ") {
+        if (index + 1 === text.length || text[index + 1] === "\n") continue;
+
+        lines.push(line);
+        line = "";
+        column = 0;
+        continue;
+      }
+
+      const split = words ? wordBreak(line, width - cells) : -1;
+
+      lines.push(split < 0 ? line : line.slice(0, split));
+      line = split < 0 ? "" : line.slice(split + 1);
+      column = stringWidth(line);
     }
 
     if (index === cursor) {
@@ -96,13 +135,13 @@ export function terminalColors(red: string, green: string, blue: string) {
   const dark = 0.2126 * linearRed + 0.7152 * linearGreen + 0.0722 * linearBlue < 0.179;
 
   const foreground = dark ? WHITE_TEXT : BLACK_TEXT;
-  const opacity = 0.7;
-  const dim = background.map((level) =>
-    Math.round(255 * ((dark ? opacity : 0) + level * (1 - opacity))),
-  );
+
+  const blend = (opacity: number) =>
+    background.map((level) => Math.round(255 * ((dark ? opacity : 0) + level * (1 - opacity))));
 
   return {
+    prompt: promptColors(blend(dark ? 0.075 : 0.065), textColor(blend(0.38)), foreground),
     terminal: foreground + setCursorColor(dark ? "#f0eee9" : "#0f4c81"),
-    dim: { start: textColor(dim), end: foreground },
+    dim: { start: textColor(blend(0.7)), end: foreground },
   };
 }

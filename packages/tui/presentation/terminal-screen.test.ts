@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
 import { emptyPrompt, insertText } from "../src/terminal-editor.ts";
 import { createScreenState } from "../src/terminal-state.ts";
@@ -83,28 +84,68 @@ it("dims each wrapped read path without styling adjacent messages", () => {
   expect(render(state, 12, 12).frame[0]).toBe("read \x1b[38;2;77;77;77mmy no\x1b[38;2;0;0;0m");
 });
 
-it("aligns the prompt border across wraps, blank lines and resizes", () => {
+it("right-aligns a prompt as one block and keeps replies and drafts on the left", () => {
   const state = createScreenState({ path: "~/project", branch: "" }, "model");
   const render = createRenderer();
-  const border = "\x1b[2m▕\x1b[22m";
 
   state.history.push({ prompt: "12345678界\n\nnext" }, "next");
   state.prompt = insertText(emptyPrompt, "draft");
 
-  const narrow = render(state, 12, 12).frame;
+  const { frame } = render(state, 22, 14);
+  const narrow = frame.map(stripVTControlCharacters);
 
-  expect(narrow.slice(0, 6)).toEqual([
-    "12345678 " + border,
-    "界       " + border,
-    "         " + border,
-    "next     " + border,
+  expect(frame.join("")).not.toContain("\x1b[48;");
+  expect(narrow.slice(0, 7)).toEqual([
+    "      ╭────────────╮",
+    "      │ 12345678界 │",
+    "      │            │",
+    "      │ next       │",
+    "      ╰────────────╯",
     "",
     "next",
   ]);
-  expect(narrow[9]).toBe("draft");
-  expect(render(state, 13, 12).frame.slice(0, 3)).toEqual([
-    "12345678界" + border,
-    "          " + border,
-    "next      " + border,
+  expect(narrow[11]).toBe("draft");
+
+  state.graphics = true;
+  const resized = render(state, 20, 14).frame.map(stripVTControlCharacters);
+
+  expect(resized.slice(1, 5)).toEqual([
+    "        12345678  ",
+    "        界        ",
+    "                  ",
+    "        next      ",
   ]);
+});
+
+it("keeps words together when wrapping a submitted prompt", () => {
+  const state = createScreenState({ path: "~/project", branch: "" }, "model");
+
+  state.graphics = true;
+  state.history.push({ prompt: "what has changed?" });
+  const { frame } = createRenderer()(state, 22, 12);
+
+  expect(frame.slice(1, 3).map(stripVTControlCharacters)).toEqual([
+    "          what has  ",
+    "          changed?  ",
+  ]);
+});
+
+it("aligns both edges with the left margin for multiline prompts", () => {
+  const state = createScreenState(
+    { path: "~/project", branch: "" },
+    "model",
+    undefined,
+    [{ prompt: "hello\nworld" }],
+    "left",
+  );
+  const render = createRenderer();
+  const outline = render(state, 80, 14).frame.map(stripVTControlCharacters);
+
+  expect(outline.slice(0, 4)).toEqual(["╭───────╮", "│ hello │", "│ world │", "╰───────╯"]);
+  state.graphics = true;
+  const { frame, placements } = render(state, 80, 14);
+
+  expect(frame.slice(1, 3).map(stripVTControlCharacters)).toEqual(["  hello  ", "  world  "]);
+  expect(placements).toContain("\x1b[1;3H");
+  expect(placements).toContain("\x1b[4;11H");
 });

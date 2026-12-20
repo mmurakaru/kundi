@@ -21,7 +21,7 @@ const ENABLE_BRACKETED_PASTE = "\x1b[?2004h";
 const DISABLE_BRACKETED_PASTE = "\x1b[?2004l";
 const BLINKING_CURSOR_BAR = "\x1b[5 q";
 const RESET_CURSOR_STYLE = "\x1b[0 q";
-const RESET_ATTRIBUTES = "\x1b[0m";
+export const RESET_ATTRIBUTES = "\x1b[0m";
 
 export const ENTER_SCREEN =
   ENTER_ALTERNATE_SCREEN +
@@ -50,6 +50,20 @@ export function textColor(channels: number[]) {
   return "\x1b[38;2;" + channels.join(";") + "m";
 }
 
+export function promptColors(
+  channels: number[],
+  outline: string,
+  foreground: string,
+  restore = foreground,
+) {
+  return {
+    channels,
+    outline,
+    fill: "\x1b[48;2;" + channels.join(";") + "m" + foreground,
+    reset: "\x1b[49m" + restore,
+  };
+}
+
 export const WHITE_TEXT = "\x1b[38;2;255;255;255m";
 export const BLACK_TEXT = "\x1b[38;2;0;0;0m";
 export const RESET_CURSOR_COLOR = "\x1b]112" + BELL;
@@ -68,3 +82,8 @@ export function setTitle(title: string) {
 export function reportActivity(activity: string, permission: string) {
   return "\x1b]7501;state=" + activity + ":app=kundi" + permission + STRING_TERMINATOR;
 }
+
+export const GRAPHICS_PREFIX = "\x1b_G";
+export const GRAPHICS_QUERY_ID = 42;
+export const QUERY_GRAPHICS =
+  GRAPHICS_PREFIX + `a=q,i=${GRAPHICS_QUERY_ID},f=32,s=1,v=1;AAAAAA==` + STRING_TERMINATOR;

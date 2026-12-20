@@ -5,6 +5,7 @@ import {
   ENTER_SCREEN,
   LEAVE_SCREEN,
   QUERY_BACKGROUND,
+  QUERY_GRAPHICS,
   RESET_CURSOR_COLOR,
 } from "./terminal-sequences.ts";
 import { createScreenState, createScreenWriter, type ScreenState } from "./terminal-state.ts";
@@ -32,7 +33,7 @@ export async function startTerminal(
   const directory = await options.directoryLabel();
 
   signal.throwIfAborted();
-  const screen = createScreenState(directory, model, effort, history);
+  const screen = createScreenState(directory, model, effort, history, options.promptAlignment);
   const status = createProgramStatus();
   let renderError: Error | undefined;
   const display = createDisplay(screen, presentation, stdout, (error) => {
@@ -56,6 +57,7 @@ export async function startTerminal(
 
     stdout.write(status.start() + ENTER_SCREEN);
     display.resize();
+    stdout.write(QUERY_GRAPHICS);
 
     if (options.initialPrompt) session.submit(options.initialPrompt);
 
@@ -77,7 +79,7 @@ export async function startTerminal(
     input.close();
     stdin.pause();
     stdin.setRawMode(wasRaw);
-    stdout.write(display.resetColors() + LEAVE_SCREEN + status.stop());
+    stdout.write(display.reset() + LEAVE_SCREEN + status.stop());
 
     if (session.requestedExit()) options.onExit?.();
   }
@@ -89,23 +91,29 @@ function createDisplay(
   stdout: TerminalStreams["stdout"],
   onFailure: (error: Error) => void,
 ) {
-  const writeFrame = createScreenWriter(screen);
+  const { writeFrame, clear } = createScreenWriter(screen);
   let render = presentation.createRenderer();
   let background: BackgroundColor | undefined;
   let frame: NodeJS.Timeout | undefined;
   let inputPending = false;
   let closed = false;
 
+  function applyColors(source: Presentation) {
+    if (!background) return "";
+
+    const colors = source.terminalColors(...background);
+
+    screen.promptStyle = colors.prompt;
+    screen.dimStyle = colors.dim;
+
+    return colors.terminal;
+  }
+
   function draw(repaint = false) {
     if (closed) return;
 
     try {
-      if (repaint && background) {
-        const colors = presentation.terminalColors(...background);
-
-        screen.dimStyle = colors.dim;
-        stdout.write(colors.terminal);
-      }
+      if (repaint && background) stdout.write(applyColors(presentation));
 
       stdout.write(writeFrame(render, stdout.columns, stdout.rows, repaint));
     } catch (error) {
@@ -139,13 +147,10 @@ function createDisplay(
 
     try {
       const replacement = next.createRenderer();
-      const colors = background && next.terminalColors(...background);
-
-      if (colors) screen.dimStyle = colors.dim;
-
+      const colors = applyColors(next);
       const output = writeFrame(replacement, stdout.columns, stdout.rows);
 
-      stdout.write((colors?.terminal ?? "") + output);
+      stdout.write(colors + output);
       presentation = next;
       render = replacement;
     } catch {
@@ -163,10 +168,18 @@ function createDisplay(
       stdout.write(QUERY_BACKGROUND);
     },
     onBackground(color: BackgroundColor) {
+      if (background?.every((channel, index) => channel === color[index])) return;
+
       background = color;
       draw(true);
     },
-    resetColors: () => (background ? RESET_CURSOR_COLOR : ""),
+    onGraphics() {
+      if (screen.graphics) return;
+
+      screen.graphics = true;
+      draw();
+    },
+    reset: () => clear() + (background ? RESET_CURSOR_COLOR : ""),
     close() {
       closed = true;
       clearTimeout(frame);
@@ -362,6 +375,7 @@ function createSession(
     requestedExit: () => requestedExit,
     onKey,
     onBackground: display.onBackground,
+    onGraphics: display.onGraphics,
     onEscapeSequence: () => approval?.reset(),
     resize() {
       approval?.reset();
