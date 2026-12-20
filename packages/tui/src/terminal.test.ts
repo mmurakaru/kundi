@@ -307,3 +307,21 @@ it("switches from outlines only on a successful graphics reply without editing t
   }
   expect(terminal.stdout.write).toHaveBeenLastCalledWith(expect.stringContaining("a=d,d=I"));
 });
+
+it("keeps complete and unfinished graphics replies in a paste and accepts subsequent keys", async () => {
+  const terminal = createTerminal();
+  const submit = vi.fn(async () => {});
+  const running = startTerminal({ ...terminal.options, submit }, presentation, undefined, terminal);
+  const captured = "before\x1b_Gi=42;OK\x1b\\after\x1b_Gunfinished";
+
+  try {
+    await vi.waitFor(() => expect(terminal.stdin.isRaw).toBe(true));
+    terminal.stdin.write("start\x1b[20");
+    terminal.stdin.write("0~" + captured + "\x1b[2");
+    terminal.stdin.write("01~end\r");
+    expect(submit).toHaveBeenCalledWith("start" + captured + "end", expect.anything());
+  } finally {
+    terminal.stdin.end();
+    await running;
+  }
+});

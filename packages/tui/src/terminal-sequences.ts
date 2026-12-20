@@ -38,6 +38,8 @@ export const LEAVE_SCREEN =
   RESTORE_ALTERNATE_SCROLL +
   LEAVE_ALTERNATE_SCREEN;
 
+export const PASTE_START = "\x1b[200~";
+export const PASTE_END = "\x1b[201~";
 export const KITTY_SHIFT_ENTER = "\x1b[13;2u";
 export const XTERM_SHIFT_ENTER = "\x1b[27;2;13~";
 
