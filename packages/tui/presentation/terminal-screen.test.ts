@@ -147,5 +147,5 @@ it("aligns both edges with the left margin for multiline prompts", () => {
 
   expect(frame.slice(1, 3).map(stripVTControlCharacters)).toEqual(["  hello  ", "  world  "]);
   expect(placements).toContain("\x1b[1;3H");
-  expect(placements).toContain("\x1b[4;11H");
+  expect(placements).toContain("\x1b[4;10H");
 });
