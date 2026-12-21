@@ -1,5 +1,11 @@
 # @kundi/cli
 
+## 0.1.0-beta.11
+
+### Minor Changes
+
+- c452129: Use `createAgent` from `@90percent/kundi/agent` to prompt a coding agent, stream text and resume saved sessions from TypeScript.
+
 ## 0.1.0-beta.10
 
 ### Minor Changes
