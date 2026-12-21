@@ -1,8 +1,9 @@
 import { GRAPHICS_PREFIX, STRING_TERMINATOR, moveCursor } from "./terminal-sequences.ts";
 
-const TILE_WIDTH = 16;
+const CORNER_COLUMNS = 2;
+const TILE_WIDTH = 20;
 const TILE_HEIGHT = 36;
-const RADIUS = TILE_HEIGHT / 3;
+const RADIUS = TILE_WIDTH;
 const TILES = ["left", "center", "right"] as const;
 const SIDES = ["top", "bottom"] as const;
 const IMAGE_COUNT = SIDES.length * TILES.length;
@@ -24,7 +25,7 @@ function cornerAlpha(part: Tile, x: number, y: number) {
   if (part === "center") return 255;
 
   const inset = part === "right" ? TILE_WIDTH - x - 0.5 : x + 0.5;
-  const distance = Math.hypot(Math.max(0, RADIUS - inset), y + 0.5);
+  const distance = Math.cbrt((RADIUS - inset) ** 3 + (y + 0.5) ** 3);
   const coverage = Math.min(1, Math.max(0, RADIUS + 0.5 - distance));
 
   return Math.round(255 * coverage);
@@ -76,10 +77,13 @@ export function placeEdge(edge: PromptEdge, row: number, margin: number) {
     return moveCursor(row, column) + command(`a=p,i=${id},c=${width},r=1,C=1`);
   }
 
+  const center = edge.width - 2 * CORNER_COLUMNS;
+  const right = left + edge.width - CORNER_COLUMNS;
+
   return (
-    place(first, left, 1) +
-    place(first + 1, left + 1, edge.width - 2) +
-    place(first + 2, left + edge.width - 1, 1)
+    place(first, left, CORNER_COLUMNS) +
+    (center > 0 ? place(first + 1, left + CORNER_COLUMNS, center) : "") +
+    place(first + 2, right, CORNER_COLUMNS)
   );
 }
 
