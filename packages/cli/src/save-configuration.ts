@@ -4,7 +4,7 @@ import { writeLocalFile } from "./local-files.ts";
 import { withLocalLock } from "./local-lock.ts";
 
 export async function saveConfiguration(settings: Configuration, signal: AbortSignal) {
-  await withLocalLock(dirname(configurationFile), async () => {
+  await withLocalLock(dirname(configurationFile), signal, async () => {
     signal.throwIfAborted();
     const saved = await readConfiguration();
 

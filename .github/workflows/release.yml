@@ -79,11 +79,13 @@ jobs:
           mkdir -p "$package"
           tar -xzf dist/npm/*.tgz -C "$package" --strip-components=1
           cat > "$consumer/check.mts" <<'TS'
-          import { runAgentLoop, runTracedAgentLoop, type AgentLoopOptions, type TracedAgentLoopOptions } from "@90percent/kundi/agent";
+          import { createAgent, runAgentLoop, runTracedAgentLoop, type AgentLoopOptions, type TracedAgentLoopOptions } from "@90percent/kundi/agent";
           declare const options: AgentLoopOptions;
           declare const tracedOptions: TracedAgentLoopOptions;
           await runAgentLoop(options);
           await runTracedAgentLoop(tracedOptions);
+          using agent = await createAgent();
+          const answer: string = await agent.prompt("Hello");
           TS
           pnpm exec tsc --ignoreConfig --strict --noEmit --skipLibCheck false --module nodenext "$consumer/check.mts"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -118,9 +120,12 @@ jobs:
           npm install "${tarball[0]}" --engine-strict --ignore-scripts --no-audit --no-fund --no-save
           node --input-type=module <<'JS'
           import assert from "node:assert/strict";
-          import { runAgentLoop, runTracedAgentLoop } from "@90percent/kundi/agent";
+          import { createAgent, runAgentLoop, runTracedAgentLoop } from "@90percent/kundi/agent";
           assert.equal(typeof runAgentLoop, "function");
           assert.equal(typeof runTracedAgentLoop, "function");
+          using agent = await createAgent();
+          using resumed = await createAgent({ sessionId: agent.sessionId });
+          assert.equal(resumed.sessionId, agent.sessionId);
           JS
           ./node_modules/.bin/kundi --help
           ./node_modules/.bin/kundi config set --help
