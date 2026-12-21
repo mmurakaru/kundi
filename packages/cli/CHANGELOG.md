@@ -1,5 +1,11 @@
 # @kundi/cli
 
+## 0.1.0-beta.13
+
+### Patch Changes
+
+- b8f04e3: Include the Apache-2.0 license in the npm package and declare it in the package metadata.
+
 ## 0.1.0-beta.12
 
 ### Patch Changes
