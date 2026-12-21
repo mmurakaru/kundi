@@ -1,5 +1,11 @@
 # @kundi/tui
 
+## 0.1.0-beta.3
+
+### Minor Changes
+
+- 6c9dc45: Show submitted prompts in rounded bubbles with a Unicode outline on terminals without Kitty graphics.
+
 ## 0.1.0-beta.2
 
 ### Minor Changes
