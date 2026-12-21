@@ -12,7 +12,6 @@ import {
   moveCursor,
   promptColors,
   RESET_ATTRIBUTES,
-  WHITE_TEXT,
   SHOW_CURSOR,
 } from "./terminal-sequences.ts";
 
@@ -29,7 +28,7 @@ export function createScreenState(
     directory,
     graphics: false,
     promptAlignment,
-    promptStyle: promptColors([48, 48, 48], DIM_TEXT, WHITE_TEXT, RESET_ATTRIBUTES),
+    promptStyle: promptColors([48, 48, 48], DIM_TEXT, RESET_ATTRIBUTES),
     dimStyle: { start: DIM_TEXT, end: NORMAL_INTENSITY },
     model,
     effort,

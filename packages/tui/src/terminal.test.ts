@@ -290,7 +290,8 @@ it("switches from outlines only on a successful graphics reply without editing t
     terminal.stdin.write("K\x1b");
     terminal.stdin.write("\\ore\x1b]11;rgb:00/00/00\x07");
     expect(output()).toContain("\x1b_Ga=p");
-    expect(output()).toContain("\x1b[48;2;19;19;19m");
+    expect(output()).toContain("z=-1");
+    expect(output()).not.toContain("\x1b[48;2;");
     terminal.stdout.write.mockClear();
     terminal.stdout.columns = 72;
     terminal.stdout.emit("resize");

@@ -11,7 +11,7 @@ const FIRST_IMAGE = process.pid * IMAGE_COUNT + 1;
 
 type Side = (typeof SIDES)[number];
 type Tile = (typeof TILES)[number];
-export type PromptEdge = { side: Side; offset: number; width: number };
+export type PromptRow = { offset: number; width: number } & ({ side: Side } | { text: string });
 
 function firstImage(side: Side) {
   return FIRST_IMAGE + SIDES.indexOf(side) * TILES.length;
@@ -34,7 +34,7 @@ function cornerAlpha(part: Tile, x: number, y: number) {
 function uploadTile(side: Side, part: Tile, color: number[]) {
   const id = firstImage(side) + TILES.indexOf(part);
   const width = part === "center" ? 1 : TILE_WIDTH;
-  const pixels = Buffer.alloc(width * TILE_HEIGHT * 4);
+  const pixels = Buffer.alloc(width * TILE_HEIGHT * 4, Buffer.from([...color, 0]));
 
   const columns = Array.from({ length: width }, (_, index) => index);
   const rows = Array.from({ length: RADIUS }, (_, index) => index);
@@ -45,7 +45,6 @@ function uploadTile(side: Side, part: Tile, color: number[]) {
     for (const x of columns) {
       const offset = (row * width + x) * 4;
 
-      pixels.set(color, offset);
       pixels[offset + 3] = cornerAlpha(part, x, y);
     }
   }
@@ -69,16 +68,23 @@ function removeTiles(free: boolean) {
   ).join("");
 }
 
-export function placeEdge(edge: PromptEdge, row: number, margin: number) {
-  const first = firstImage(edge.side);
-  const left = margin + edge.offset + 1;
+export function placePromptRow(prompt: PromptRow, row: number, margin: number) {
+  const left = margin + prompt.offset + 1;
+
+  if ("text" in prompt) {
+    const center = firstImage("bottom") + 1;
+
+    return moveCursor(row, left) + command(`a=p,i=${center},h=1,c=${prompt.width},r=1,C=1,z=-1`);
+  }
+
+  const first = firstImage(prompt.side);
 
   function place(id: number, column: number, width: number) {
     return moveCursor(row, column) + command(`a=p,i=${id},c=${width},r=1,C=1`);
   }
 
-  const center = edge.width - 2 * CORNER_COLUMNS;
-  const right = left + edge.width - CORNER_COLUMNS;
+  const center = prompt.width - 2 * CORNER_COLUMNS;
+  const right = left + prompt.width - CORNER_COLUMNS;
 
   return (
     place(first, left, CORNER_COLUMNS) +

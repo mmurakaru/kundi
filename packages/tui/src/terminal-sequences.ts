@@ -52,17 +52,11 @@ export function textColor(channels: number[]) {
   return "\x1b[38;2;" + channels.join(";") + "m";
 }
 
-export function promptColors(
-  channels: number[],
-  outline: string,
-  foreground: string,
-  restore = foreground,
-) {
+export function promptColors(channels: number[], outline: string, restore: string) {
   return {
     channels,
     outline,
-    fill: "\x1b[48;2;" + channels.join(";") + "m" + foreground,
-    reset: "\x1b[49m" + restore,
+    reset: restore,
   };
 }
 
