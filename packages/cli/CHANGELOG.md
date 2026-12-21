@@ -1,5 +1,15 @@
 # @kundi/cli
 
+## 0.1.0-beta.12
+
+### Patch Changes
+
+- 923fa1a: Keep the prompt background uniform across text and rounded edges.
+- 9ee0c14: Draw prompt bubbles with squircle corners in terminals that support Kitty graphics.
+- Updated dependencies [923fa1a]
+- Updated dependencies [9ee0c14]
+  - @kundi/tui@0.1.0-beta.4
+
 ## 0.1.0-beta.11
 
 ### Minor Changes
