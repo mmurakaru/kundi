@@ -52,6 +52,7 @@ export async function withLocalAgentSession<Result>(
   request: SessionRequest,
   run: (session: LocalAgentSession) => Promise<Result>,
   workingDirectory = process.cwd(),
+  signal?: AbortSignal,
 ) {
   const sessionId = await resolveSessionId(request, workingDirectory);
   const directory = join(kundiDirectory("state"), "sessions", sessionId);
@@ -59,7 +60,7 @@ export async function withLocalAgentSession<Result>(
 
   if (request.kind !== "new" && !existsSync(filename)) throw new Error("Session not found.");
 
-  return withLocalLock(directory, async () => {
+  return withLocalLock(directory, signal, async () => {
     const history =
       request.kind === "new"
         ? { header: createSessionHeader(sessionId, request.origin, workingDirectory), messages: [] }

@@ -144,7 +144,7 @@ async function exchangeAuthorization(
 }
 
 export async function signInWithOpenAI(signal: AbortSignal): Promise<void> {
-  await withLocalLock(openAICredentialDirectory(), async () => {
+  await withLocalLock(openAICredentialDirectory(), signal, async () => {
     const saved = await readAccounts();
     const accounts: z.infer<typeof accountStore> = saved ?? {
       hostIdentifier: `urn:uuid:${randomUUID()}`,
@@ -221,7 +221,7 @@ export async function signInWithOpenAI(signal: AbortSignal): Promise<void> {
 }
 
 export async function openAIAccessToken(signal: AbortSignal): Promise<string> {
-  return withLocalLock(openAICredentialDirectory(), async () => {
+  return withLocalLock(openAICredentialDirectory(), signal, async () => {
     signal.throwIfAborted();
     const accounts = await readAccounts();
     const active = accounts?.registrations.find(

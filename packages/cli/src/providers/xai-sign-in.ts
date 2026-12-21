@@ -201,7 +201,7 @@ export async function signInWithXai(signal: AbortSignal): Promise<void> {
 
   const tokens = await pollDeviceAuthorization(verification, signal);
 
-  await withLocalLock(xaiCredentialDirectory(), async () => {
+  await withLocalLock(xaiCredentialDirectory(), signal, async () => {
     signal.throwIfAborted();
     await saveXaiSession(tokens);
   });
@@ -216,7 +216,7 @@ export async function xaiAccessToken(signal: AbortSignal): Promise<string | unde
   if (saved.expiresAt > Date.now() + ACCESS_TOKEN_REFRESH_BUFFER_MILLISECONDS)
     return saved.accessToken;
 
-  return withLocalLock(xaiCredentialDirectory(), async () => {
+  return withLocalLock(xaiCredentialDirectory(), signal, async () => {
     signal.throwIfAborted();
     const session = await readXaiSession();
 

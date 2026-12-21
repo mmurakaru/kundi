@@ -92,6 +92,7 @@ export async function createAgent(options: CreateAgentOptions = {}): Promise<Age
         return answer.text;
       },
       directory,
+      signal,
     );
   }
 

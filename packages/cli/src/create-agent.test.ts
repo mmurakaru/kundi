@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { realpath } from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -104,6 +105,33 @@ describe(createAgent, () => {
         expect.objectContaining({ output: expect.stringContaining("Shell command was declined.") }),
       ]),
     });
+  });
+
+  it("cancels a waiting prompt while another agent still holds the session lock", async () => {
+    const started = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<Response>();
+    const requests = interceptRequests(() => {
+      started.resolve();
+
+      return response.promise;
+    });
+    using owner = await createAgent({ provider: "openai", model: "fixture-model" });
+    using waiting = await createAgent({ sessionId: owner.sessionId });
+    const running = owner.prompt("First");
+
+    await started.promise;
+    const signal = AbortSignal.timeout(100);
+    const pending = waiting.prompt("Second", { signal });
+
+    try {
+      await expect(Promise.race([pending, delay(1500)])).rejects.toMatchObject({
+        name: "TimeoutError",
+      });
+      expect(requests).toHaveLength(1);
+    } finally {
+      response.resolve(responsesStream());
+      await running;
+    }
   });
 
   it("cancels one in-flight prompt without closing the agent", async () => {
