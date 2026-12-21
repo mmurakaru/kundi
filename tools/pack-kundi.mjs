@@ -63,11 +63,13 @@ try {
   await cp(new URL("../packages/cli/sounds/", import.meta.url), join(packageDirectory, "sounds"), {
     recursive: true,
   });
+  await copyFile(new URL("../LICENSE", import.meta.url), join(packageDirectory, "LICENSE"));
   await copyFile(new URL("../README.md", import.meta.url), join(packageDirectory, "README.md"));
 
   const packageManifest = {
     name: "@90percent/kundi",
     version: cliManifest.version,
+    license: workspaceManifest.license,
     type: "module",
     exports: {
       "./agent": {
