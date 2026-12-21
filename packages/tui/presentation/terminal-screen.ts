@@ -1,5 +1,5 @@
 import stringWidth from "fast-string-width";
-import { placeEdge, type PromptEdge } from "../src/terminal-graphics.ts";
+import { placePromptRow, type PromptRow } from "../src/terminal-graphics.ts";
 import type { TranscriptEntry } from "../src/terminal.types.ts";
 import type { ScreenState } from "../src/terminal-state.ts";
 import { footer, wrapPromptLines, wrapText } from "./terminal-layout.ts";
@@ -31,7 +31,7 @@ function layoutInput(state: ScreenState, width: number, height: number) {
   };
 }
 
-type TranscriptRow = string | PromptEdge;
+type TranscriptRow = string | PromptRow;
 
 function visibleTranscript(
   state: ScreenState,
@@ -57,7 +57,7 @@ function visibleTranscript(
   return { lines, scroll: { position: start, maximum, page: Math.max(1, height - 1) } };
 }
 
-function isText(entry: TranscriptEntry | PromptEdge): entry is string {
+function isText(entry: TranscriptEntry | PromptRow): entry is string {
   return typeof entry === "string";
 }
 
@@ -73,7 +73,7 @@ function wrapPrompt(prompt: string, width: number, state: ScreenState): Transcri
   if (state.graphics) {
     return [
       { side: "top", offset, width: bubbleWidth },
-      ...padded.map((line) => indent + style.fill + "  " + line + "  " + style.reset),
+      ...padded.map((line) => ({ offset, width: bubbleWidth, text: indent + "  " + line + "  " })),
       { side: "bottom", offset, width: bubbleWidth },
     ];
   }
@@ -118,7 +118,7 @@ export function createRenderer() {
   function wrapHistory(state: ScreenState, width: number) {
     const { history, dimStyle, promptStyle } = state;
 
-    const style = state.promptAlignment + (state.graphics ? promptStyle.fill : promptStyle.outline);
+    const style = state.promptAlignment + (state.graphics ? "graphics" : promptStyle.outline);
 
     if (historyWidth !== width || historyColor !== dimStyle.start || historyStyle !== style) {
       historyStyle = style;
@@ -151,7 +151,11 @@ export function createRenderer() {
 
     for (const [row, line] of transcript.lines.entries()) {
       if (isText(line)) frame[row] = line;
-      else placements += placeEdge(line, row + 1, margin);
+      else {
+        if ("text" in line) frame[row] = line.text;
+
+        placements += placePromptRow(line, row + 1, margin);
+      }
     }
     for (const [row, line] of input.lines.entries()) frame[top + row] = line;
 
