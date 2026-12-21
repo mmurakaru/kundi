@@ -14,12 +14,7 @@ import {
 } from "./local-agent-session.ts";
 import { providers } from "./providers/providers.ts";
 import type { ReasoningOptions } from "./providers/responses-model.ts";
-import type { SessionOrigin } from "./session-history.ts";
-
-function checkProvider(provider: string, requested: string | undefined) {
-  if (requested && requested !== provider)
-    throw new Error(`This session uses ${provider}. Cannot resume with ${requested}.`);
-}
+import { checkProvider, type SessionOrigin } from "./session-history.ts";
 
 export async function loadTranscript(selection: SessionSelection, requested: string | undefined) {
   return withLocalAgentSession(selection, async ({ header, log }) => {

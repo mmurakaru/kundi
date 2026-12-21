@@ -17,15 +17,21 @@ const sessionHeader = z.object({
 
 export type SessionOrigin = Pick<z.infer<typeof sessionHeader>, "provider" | "model">;
 
+export function checkProvider(provider: string, requested: string | undefined) {
+  if (requested && requested !== provider)
+    throw new Error(`This session uses ${provider}. Cannot resume with ${requested}.`);
+}
+
 export function createSessionHeader(
   sessionId: z.infer<typeof sessionIdSchema>,
   origin: SessionOrigin,
+  workingDirectory: string,
 ) {
   return sessionHeader.parse({
     kind: "session",
     schemaVersion: SESSION_SCHEMA_VERSION,
     sessionId,
-    workingDirectory: process.cwd(),
+    workingDirectory,
     ...origin,
     createdAt: Date.now(),
   });
@@ -72,8 +78,6 @@ export function parseSessionHistory(content: string) {
 
   const [firstLine, ...lines] = content.slice(0, -1).split("\n");
   const header = parseSessionHeader(firstLine ?? "");
-
-  if (!lines.length) throw new Error("Incomplete session log.");
 
   const messages = lines.map((line, index) => parseSessionMessage(line, index + 2));
   const pendingCalls = new Set<string>();

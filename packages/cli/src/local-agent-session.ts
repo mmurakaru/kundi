@@ -19,8 +19,8 @@ import {
 
 const TRACE_SCHEMA_VERSION = 2;
 
-function lastSessionFile() {
-  const workspace = createHash("sha256").update(process.cwd()).digest("hex");
+function lastSessionFile(workingDirectory: string) {
+  const workspace = createHash("sha256").update(workingDirectory).digest("hex");
 
   return join(kundiDirectory("state"), "last-session", workspace);
 }
@@ -29,11 +29,13 @@ export type SessionSelection = { kind: "last" } | { kind: "resume"; sessionId: s
 
 type SessionRequest = SessionSelection | { kind: "new"; origin: SessionOrigin };
 
-async function resolveSessionId(request: SessionRequest) {
+async function resolveSessionId(request: SessionRequest, workingDirectory: string) {
   if (request.kind === "new") return sessionIdSchema.parse(randomUUID());
 
   const sessionId =
-    request.kind === "last" ? await readLocalFile(lastSessionFile()) : request.sessionId;
+    request.kind === "last"
+      ? await readLocalFile(lastSessionFile(workingDirectory))
+      : request.sessionId;
 
   if (sessionId === undefined) throw new Error("No saved session in this directory.");
 
@@ -49,8 +51,9 @@ export type LocalAgentSession = ReturnType<typeof createLocalAgentSession>;
 export async function withLocalAgentSession<Result>(
   request: SessionRequest,
   run: (session: LocalAgentSession) => Promise<Result>,
+  workingDirectory = process.cwd(),
 ) {
-  const sessionId = await resolveSessionId(request);
+  const sessionId = await resolveSessionId(request, workingDirectory);
   const directory = join(kundiDirectory("state"), "sessions", sessionId);
   const filename = join(directory, "messages.jsonl");
 
@@ -59,14 +62,21 @@ export async function withLocalAgentSession<Result>(
   return withLocalLock(directory, async () => {
     const history =
       request.kind === "new"
-        ? { header: createSessionHeader(sessionId, request.origin), messages: [] }
+        ? { header: createSessionHeader(sessionId, request.origin, workingDirectory), messages: [] }
         : parseSessionHistory((await readLocalFile(filename)) ?? "");
 
     if (history.header.sessionId !== sessionId)
       throw new Error("Session ID does not match the saved header.");
 
-    if (history.header.workingDirectory !== process.cwd())
+    if (history.header.workingDirectory !== workingDirectory)
       throw new Error("Resume this session from its original working directory.");
+
+    if (request.kind === "new") {
+      await appendFile(filename, JSON.stringify(history.header) + "\n", {
+        flag: "wx",
+        mode: OWNER_ONLY_FILE_MODE,
+      });
+    }
 
     return run(createLocalAgentSession(filename, history));
   });
@@ -90,13 +100,7 @@ function createLocalAgentSession(
     async append(event) {
       if (event.kind !== "message_added") return;
 
-      const firstMessage = messages.length === 0;
-      const prefix = firstMessage ? `${JSON.stringify(header)}\n` : "";
-
-      await appendFile(filename, `${prefix}${JSON.stringify(event)}\n`, {
-        flag: firstMessage ? "wx" : "a",
-        mode: OWNER_ONLY_FILE_MODE,
-      });
+      await appendFile(filename, JSON.stringify(event) + "\n", { mode: OWNER_ONLY_FILE_MODE });
       messages.push(event.message);
     },
   };
@@ -109,7 +113,7 @@ function createLocalAgentSession(
         join(dirname(filename), "traces", `${trace.traceId}.json`),
         JSON.stringify({ ...trace, schemaVersion: TRACE_SCHEMA_VERSION }),
       );
-      await writeLocalFile(lastSessionFile(), sessionId);
+      await writeLocalFile(lastSessionFile(header.workingDirectory), sessionId);
     },
   };
 }
