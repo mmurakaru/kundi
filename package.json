@@ -1,6 +1,7 @@
 {
   "name": "kundi",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "bench": "vitest bench --run --reporter=default --experimental.viteModuleRunner=false",

@@ -57,3 +57,5 @@ kundi config set provider xai
 
 > [!NOTE]
 > `shell` asks for approval before each command and is available in an interactive terminal.
+
+[Apache-2.0](LICENSE)
