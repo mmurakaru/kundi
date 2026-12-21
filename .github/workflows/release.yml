@@ -184,13 +184,20 @@ jobs:
           fi
 
           if [[ "$version" == *-beta.* ]]; then
-            metadata=$(npm view "$package_name" versions dist-tags --json --prefer-online)
-            if jq -e --arg version "$version" '
-              ."dist-tags".beta == $version and ."dist-tags".latest != $version and
-              (.versions | all(contains("-")))
-            ' <<< "$metadata" >/dev/null; then
-              npm dist-tag add "$package_name@$version" latest
-            fi
+            promoted=false
+            for attempt in {1..30}; do
+              metadata=$(npm view "$package_name" versions dist-tags --json --prefer-online)
+              if jq -e '.versions | any(contains("-") | not)' <<< "$metadata" >/dev/null; then break; fi
+              beta=$(jq -r '."dist-tags".beta' <<< "$metadata")
+              latest=$(jq -r '."dist-tags".latest' <<< "$metadata")
+              if [[ "$beta" == "$version" && "$latest" == "$version" ]]; then break; fi
+              if [[ "$beta" == "$version" && "$promoted" == false ]]; then
+                npm dist-tag add "$package_name@$version" latest
+                promoted=true
+              fi
+              if (( attempt == 30 )); then echo "::error::npm tags did not converge on $version"; exit 1; fi
+              sleep 10
+            done
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
