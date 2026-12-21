@@ -10,6 +10,7 @@ const CLI_EXECUTABLE_MODE = 0o755;
 
 const destination = resolve(process.argv[2] ?? "dist/npm");
 const packageDirectory = await mkdtemp(join(tmpdir(), "kundi-npm-"));
+const declarations = await mkdtemp(join(tmpdir(), "kundi-types-"));
 const executable = join(packageDirectory, "kundi.mjs");
 const dependencies = Object.fromEntries(
   Object.entries(cliManifest.dependencies).filter(
@@ -22,15 +23,27 @@ try {
     "tsc",
     [
       "--project",
-      resolve(import.meta.dirname, "../packages/agent/tsconfig.build.json"),
+      resolve(import.meta.dirname, "../packages/cli/tsconfig.agent.json"),
       "--outDir",
-      join(packageDirectory, "agent"),
+      declarations,
     ],
     { stdio: "inherit" },
   );
 
+  await cp(join(declarations, "agent"), join(packageDirectory, "agent"), { recursive: true });
+  await mkdir(join(packageDirectory, "cli/src"), { recursive: true });
+
+  await Promise.all(
+    ["agent.d.ts", "create-agent.d.ts"].map((file) =>
+      copyFile(join(declarations, "cli/src", file), join(packageDirectory, "cli/src", file)),
+    ),
+  );
+
   const bundle = await rolldown({
-    input: resolve(import.meta.dirname, "../packages/cli/src/cli.ts"),
+    input: {
+      kundi: resolve(import.meta.dirname, "../packages/cli/src/cli.ts"),
+      agent: resolve(import.meta.dirname, "../packages/cli/src/agent.ts"),
+    },
     platform: "node",
     transform: { target: "node24" },
     external: Object.keys(dependencies),
@@ -39,7 +52,7 @@ try {
   try {
     await bundle.write({
       dir: packageDirectory,
-      entryFileNames: "kundi.mjs",
+      entryFileNames: "[name].mjs",
       chunkFileNames: "chunks/[name]-[hash].mjs",
       format: "esm",
     });
@@ -58,8 +71,8 @@ try {
     type: "module",
     exports: {
       "./agent": {
-        types: "./agent/agent.d.ts",
-        import: "./agent/agent.js",
+        types: "./cli/src/agent.d.ts",
+        import: "./agent.mjs",
       },
     },
     description: "A lean coding agent.",
@@ -83,5 +96,6 @@ try {
     stdio: "inherit",
   });
 } finally {
+  await rm(declarations, { recursive: true, force: true });
   await rm(packageDirectory, { recursive: true, force: true });
 }
