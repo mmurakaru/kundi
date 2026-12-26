@@ -406,7 +406,7 @@ describe("CLI provider selection", () => {
 });
 
 describe("CLI configuration", () => {
-  it("saves prompt alignment and provider settings independently", async () => {
+  it("saves prompt alignment, model provider and search settings independently", async () => {
     // Arrange
     const directory = await createProviderTestDirectory();
     const configHome = join(directory, "config");
@@ -434,6 +434,7 @@ describe("CLI configuration", () => {
     const help = await invoke(["--help"]);
     const configHelp = await invoke(["config", "--help"]);
     const setHelp = await invoke(["config", "set", "--help"]);
+    const search = await invoke(["config", "set", "search", "parallel"]);
     const alignment = await invoke(["config", "set", "prompt-alignment", "left"]);
     const selected = await invoke(["config", "set", "provider", "xai"]);
 
@@ -448,19 +449,28 @@ describe("CLI configuration", () => {
     expect(configHelp.stdout).toContain("help for config");
     expect(setHelp.stdout).toContain("kundi config set provider <openai|xai>");
     expect(setHelp.stdout).toContain("help for set");
+    expect(setHelp.stdout).toContain("kundi config set search <exa|parallel>");
+    expect(search.stdout).toBe("parallel\n");
     expect(alignment.stdout).toBe("left\n");
     expect(selected.stdout).toBe("xai\n");
+    await expect(invoke(["config", "set", "search", "auto"])).rejects.toMatchObject({ code: 1 });
+    await expect(invoke(["config", "set", "search", "off"])).rejects.toMatchObject({ code: 1 });
     await expect(invoke(["config", "set", "prompt-alignment", "center"])).rejects.toMatchObject({
       code: 1,
     });
     expect(JSON.parse(await readFile(configFile, "utf8"))).toEqual({
       promptAlignment: "left",
+      search: "parallel",
       provider: "xai",
       models: { openai: "fixture-model" },
     });
     await expect(invoke(["config", "set", "provider", "invalid"])).rejects.toMatchObject({
       code: 1,
     });
-    expect(JSON.parse(await readFile(configFile, "utf8"))).toMatchObject({ provider: "xai" });
+    await invoke(["config", "set", "search", "exa"]);
+    expect(JSON.parse(await readFile(configFile, "utf8"))).toMatchObject({
+      provider: "xai",
+      search: "exa",
+    });
   });
 });

@@ -5,13 +5,21 @@ import { createGrepTool } from "./grep.ts";
 import { createReadTool } from "./read.ts";
 import { createShellTool, type ShellApproval } from "./shell.ts";
 import type { ToolDefinition, ToolHandler } from "./tool-definition.types.ts";
+import { createWebSearchTool } from "./web-search.ts";
+import type { SearchProvider, WebSearchOptions } from "./web-search.types.ts";
 import { createWriteTool } from "./write.ts";
 
-export type { ShellApproval, ToolDefinition };
+export { webSearchQuery } from "./web-search.ts";
+export type { SearchProvider, ShellApproval, ToolDefinition };
+
+type ToolRegistryOptions = {
+  readonly approveShell?: ShellApproval | undefined;
+  readonly webSearch?: WebSearchOptions;
+};
 
 export async function createToolRegistry(
   workingDirectory: string,
-  approveShell?: ShellApproval,
+  { approveShell, webSearch }: ToolRegistryOptions = {},
 ): Promise<{
   definitions: readonly ToolDefinition[];
   run: ToolHandler;
@@ -23,6 +31,7 @@ export async function createToolRegistry(
     createGrepTool(root),
     createEditTool(root),
     createWriteTool(root),
+    createWebSearchTool(webSearch),
   ];
 
   if (approveShell) tools.push(createShellTool(root, approveShell));

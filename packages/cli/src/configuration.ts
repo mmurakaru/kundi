@@ -1,10 +1,12 @@
 import { join } from "node:path";
+import type { SearchProvider } from "@kundi/tools";
 import { kundiDirectory, readLocalFile } from "./local-files.ts";
 import { isProviderName, type ProviderName } from "./providers/defaults.ts";
 
 export type Configuration = {
   promptAlignment?: "left" | "right";
   provider?: ProviderName;
+  search?: SearchProvider;
   models?: Partial<Record<ProviderName, string>>;
 };
 
@@ -12,6 +14,10 @@ export const configurationFile = join(kundiDirectory("config"), "config.json");
 
 export function isPromptAlignment(value: unknown): value is "left" | "right" {
   return value === "left" || value === "right";
+}
+
+export function isSearchProvider(value: unknown): value is SearchProvider {
+  return value === "exa" || value === "parallel";
 }
 
 function isModel(value: unknown): value is string {
@@ -26,6 +32,8 @@ function isConfiguration(value: unknown): value is Configuration {
     (typeof value.provider !== "string" || !isProviderName(value.provider))
   )
     return false;
+
+  if ("search" in value && !isSearchProvider(value.search)) return false;
 
   if ("promptAlignment" in value && !isPromptAlignment(value.promptAlignment)) return false;
 

@@ -19,10 +19,15 @@ export type Presentation = typeof import("../presentation/terminal-screen.ts");
 export type UpdatePresentation = (next: Presentation) => void;
 export type BackgroundColor = [red: string, green: string, blue: string];
 
-export type TranscriptEntry = string | { prompt: string } | { readPath: string };
+export type TranscriptEntry =
+  | string
+  | { prompt: string }
+  | { readPath: string }
+  | { searchQuery: string; callId: string };
 
 export type TerminalTurn = {
   signal: AbortSignal;
+  onProgress: (message: string, callId: string) => void;
   onEffort: (effort: string) => void;
   onText: (text: string) => void;
   onMessage: (entry: TranscriptEntry) => void;

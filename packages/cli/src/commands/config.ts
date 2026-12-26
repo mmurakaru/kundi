@@ -1,6 +1,6 @@
 import { stdout } from "node:process";
 import type { CommandContext } from "../command.types.ts";
-import { isPromptAlignment } from "../configuration.ts";
+import { isPromptAlignment, isSearchProvider } from "../configuration.ts";
 import { CONFIG_HELP_TEXT, CONFIG_SET_HELP_TEXT, CONFIG_SET_USAGE } from "../help.ts";
 import { isProviderName } from "../providers/defaults.ts";
 import { saveConfiguration } from "../save-configuration.ts";
@@ -30,6 +30,8 @@ export async function run({ commandArguments, values, signal }: CommandContext) 
 
   if (key === "provider" && isProviderName(value)) {
     await saveConfiguration({ provider: value }, signal);
+  } else if (key === "search" && isSearchProvider(value)) {
+    await saveConfiguration({ search: value }, signal);
   } else if (key === "prompt-alignment" && isPromptAlignment(value)) {
     await saveConfiguration({ promptAlignment: value }, signal);
   } else {

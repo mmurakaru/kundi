@@ -149,3 +149,27 @@ it("aligns both edges with the left margin for multiline prompts", () => {
   expect(placements).toContain("\x1b[1;3H");
   expect(placements).toContain("\x1b[4;10H");
 });
+
+it("keeps the query in place as search progress and the answer arrive", () => {
+  const state = createScreenState({ path: "~/project", branch: "" }, "model");
+  const render = createRenderer();
+
+  const lines = () => render(state, 80, 12).frame.slice(0, 5).map(stripVTControlCharacters);
+
+  state.history.push(
+    { searchQuery: "Node.js streams", callId: "first" },
+    { searchQuery: "TypeScript", callId: "second" },
+  );
+  const initial = ["web_search Node.js streams", "", "web_search TypeScript", "", ""];
+
+  expect(lines()).toEqual(initial);
+  state.progress = { callId: "first", message: "Searching the web for Node.js streams" };
+  expect(lines()).toEqual(initial);
+  state.progress = { callId: "first", message: "2/5" };
+  expect(lines()[0]).toBe("web_search Node.js streams · 2/5");
+  state.progress = { callId: "first", message: "Long update ".repeat(10) };
+  expect(lines()).toEqual(initial);
+  state.progress = { callId: "first", message: "" };
+  state.streaming = "Answer";
+  expect(lines()).toEqual([...initial.slice(0, 4), "Answer"]);
+});

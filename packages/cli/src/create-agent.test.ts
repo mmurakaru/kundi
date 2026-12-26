@@ -8,6 +8,7 @@ import {
   responsesStream,
   savedChatGPTAccount,
 } from "../test/provider-test-fixtures.ts";
+import { loadTranscript } from "./agent-runtime.ts";
 import { createAgent } from "./create-agent.ts";
 
 describe(createAgent, () => {
@@ -67,6 +68,58 @@ describe(createAgent, () => {
     expect(await requests[1]?.json()).toMatchObject({
       model: "original",
       input: [{ content: "First" }, { content: "Hello!" }, { content: "Second" }],
+    });
+  });
+
+  it("returns web sources to the model after a keyless search", async () => {
+    const call = {
+      type: "function_call",
+      call_id: "search_1",
+      name: "web_search",
+      arguments: '{"query":"Node.js streams","domain":"NodeJS.ORG"}',
+    };
+    const events = [{ type: "response.completed", response: { output: [call] } }];
+    const text = "Title: Streams\nURL: https://nodejs.org/api/stream.html\nHighlights: Stream API";
+
+    vi.stubEnv("EXA_API_KEY", undefined);
+    vi.stubEnv("PARALLEL_API_KEY", undefined);
+    const requests = interceptRequests((request) => {
+      if (request.url === "https://mcp.exa.ai/mcp") {
+        return Response.json({ id: 1, result: { content: [{ type: "text", text }] } });
+      }
+
+      if (request.url === "https://mcp.parallel.ai/mcp") {
+        const results = [{ url: "https://nodejs.org/api/stream.html", excerpts: ["Stream API"] }];
+
+        return Response.json({ id: 1, result: { content: [], structuredContent: { results } } });
+      }
+
+      if (requests.length === 1) return providerEventStream(events);
+
+      return responsesStream();
+    });
+    using agent = await createAgent({ provider: "openai", model: "fixture-model" });
+
+    await agent.prompt("Find the Node.js stream documentation.");
+
+    const { history } = await loadTranscript(
+      { kind: "resume", sessionId: agent.sessionId },
+      "openai",
+    );
+
+    expect(history).toEqual([
+      { prompt: "Find the Node.js stream documentation." },
+      { searchQuery: "Node.js streams site:nodejs.org", callId: "search_1" },
+      "Hello!",
+    ]);
+    await expect(requests[2]?.json()).resolves.toMatchObject({
+      input: expect.arrayContaining([
+        expect.objectContaining({
+          type: "function_call_output",
+          call_id: "search_1",
+          output: expect.stringContaining("https://nodejs.org/api/stream.html"),
+        }),
+      ]),
     });
   });
 

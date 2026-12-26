@@ -46,14 +46,15 @@ kundi config set provider xai
 
 ## Tools
 
-| Action                          | Tool    |
-| ------------------------------- | ------- |
-| Read a file or list a directory | `read`  |
-| Find paths                      | `glob`  |
-| Search contents                 | `grep`  |
-| Edit a file                     | `edit`  |
-| Write a file                    | `write` |
-| Run commands                    | `shell` |
+| Action                          | Tool         |
+| ------------------------------- | ------------ |
+| Read a file or list a directory | `read`       |
+| Find paths                      | `glob`       |
+| Search contents                 | `grep`       |
+| Edit a file                     | `edit`       |
+| Write a file                    | `write`      |
+| Search the web                  | `web_search` |
+| Run commands                    | `shell`      |
 
 > [!NOTE]
 > `shell` asks for approval before each command and is available in an interactive terminal.

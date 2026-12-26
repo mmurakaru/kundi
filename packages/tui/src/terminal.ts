@@ -282,6 +282,10 @@ function createSession(
         signal,
         confirm,
         onMessage,
+        onProgress(message, callId) {
+          screen.progress = { callId, message: message.slice(0, 256).replaceAll(/[\r\n\t]/g, " ") };
+          display.drawStream();
+        },
         onEffort(effort) {
           screen.effort = effort;
           display.drawStream();
@@ -301,6 +305,7 @@ function createSession(
       stdout.write(status.report("error"));
       onMessage(error instanceof Error ? error.message : "Run failed.");
     } finally {
+      screen.progress = { callId: "", message: "" };
       active = undefined;
       display.drawStream();
 
