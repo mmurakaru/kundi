@@ -1,5 +1,11 @@
 # @kundi/cli
 
+## 0.1.0-beta.15
+
+### Patch Changes
+
+- d6a56b2: Update the OpenAI SDK to 7.79.0.
+
 ## 0.1.0-beta.14
 
 ### Minor Changes
