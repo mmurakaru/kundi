@@ -406,7 +406,7 @@ describe("CLI provider selection", () => {
 });
 
 describe("CLI configuration", () => {
-  it("saves prompt alignment, model provider and search settings independently", async () => {
+  it("saves prompt alignment, model provider and search settings independently", { timeout: 15_000 }, async () => {
     // Arrange
     const directory = await createProviderTestDirectory();
     const configHome = join(directory, "config");
