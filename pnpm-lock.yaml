@@ -230,8 +230,8 @@ importers:
         specifier: 6.3.1
         version: 6.3.1
       openai:
-        specifier: 7.77.0
-        version: 7.77.0(zod@4.6.7)
+        specifier: 7.79.0
+        version: 7.79.0(zod@4.6.7)
       proper-lockfile:
         specifier: 4.1.2
         version: 4.1.2
@@ -1031,8 +1031,8 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
-  openai@7.77.0:
-    resolution: {integrity: sha512-+AIX9mYIEaI8aFPf7F9CMKgPUuvMYz1GknTiNb37+gXYrXy7R1eKCCKzGayFoFNnpqYIqhmMW0t2X4qI1+DDTQ==}
+  openai@7.79.0:
+    resolution: {integrity: sha512-7xnV6rv/rJjkCcC2KfMWVWAbsDP3n0nWm3z7AtJuigaCYBevxvTtQt5l/G+PC18hbG5fUVl3G/tHActX2SFpFA==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
@@ -1776,7 +1776,7 @@ snapshots:
 
   obug@3.0.0: {}
 
-  openai@7.77.0(zod@4.6.7):
+  openai@7.79.0(zod@4.6.7):
     optionalDependencies:
       zod: 4.6.7
 
