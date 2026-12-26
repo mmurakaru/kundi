@@ -2,6 +2,7 @@ import stringWidth from "fast-string-width";
 import { placePromptRow, type PromptRow } from "../src/terminal-graphics.ts";
 import type { TranscriptEntry } from "../src/terminal.types.ts";
 import type { ScreenState } from "../src/terminal-state.ts";
+import { escapeTerminalControls } from "../src/terminal-text.ts";
 import { footer, wrapPromptLines, wrapText } from "./terminal-layout.ts";
 
 export { terminalColors } from "./terminal-layout.ts";
@@ -96,9 +97,10 @@ function wrapEntry(entry: TranscriptEntry, width: number, state: ScreenState) {
   if ("prompt" in entry) return wrapPrompt(entry.prompt, width, state);
 
   const style = state.dimStyle;
-  const path = entry.readPath.replaceAll("\n", "\\n").replaceAll("\t", "\\t");
-  const prefix = "read ";
-  const { lines } = wrapText(prefix + path, width);
+  const [prefix, value] =
+    "readPath" in entry ? ["read ", entry.readPath] : ["web_search ", entry.searchQuery];
+  const detail = value.replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+  const { lines } = wrapText(prefix + detail, width);
 
   return lines.map((line, index) => {
     const start = index === 0 ? prefix.length : 0;
@@ -108,6 +110,7 @@ function wrapEntry(entry: TranscriptEntry, width: number, state: ScreenState) {
 }
 
 export function createRenderer() {
+  const searchRows = new Map<string, { row: number; query: string }>();
   let wrappedHistory: TranscriptRow[] = [];
   let wrappedEntries = 0;
   let historyWidth = 0;
@@ -124,12 +127,17 @@ export function createRenderer() {
       historyStyle = style;
       historyColor = dimStyle.start;
       historyWidth = width;
+      searchRows.clear();
       wrappedHistory = [];
       wrappedEntries = 0;
     }
 
     for (const entry of history.slice(wrappedEntries)) {
       for (const line of wrapEntry(entry, width, state)) wrappedHistory.push(line);
+
+      if (!isText(entry) && "searchQuery" in entry)
+        searchRows.set(entry.callId, { row: wrappedHistory.length - 1, query: entry.searchQuery });
+
       wrappedHistory.push("");
     }
     wrappedEntries = history.length;
@@ -146,6 +154,18 @@ export function createRenderer() {
     const top = inputHeight - input.lines.length;
     const history = wrapHistory(state, width);
     const transcript = visibleTranscript(state, history, width, top);
+
+    const { callId, message } = state.progress;
+    const search = searchRows.get(callId);
+
+    if (message && search && !message.endsWith(search.query)) {
+      const index = search.row - transcript.scroll.position;
+      const line = transcript.lines[index];
+      const suffix = " · " + escapeTerminalControls(message);
+
+      if (line && isText(line) && stringWidth(line + suffix) <= width)
+        transcript.lines[index] = line + state.dimStyle.start + suffix + state.dimStyle.end;
+    }
 
     let placements = "";
 

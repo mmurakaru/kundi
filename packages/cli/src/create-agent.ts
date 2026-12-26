@@ -3,7 +3,7 @@ import { realpath, stat } from "node:fs/promises";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
 import { createToolRegistry } from "@kundi/tools";
 import { throwIfAgentRunStopped } from "./agent-result.ts";
-import { readConfiguration } from "./configuration.ts";
+import { readConfiguration, type Configuration } from "./configuration.ts";
 import { withLocalAgentSession, type LocalAgentSession } from "./local-agent-session.ts";
 import { parseProviderName, providerDefaults } from "./providers/defaults.ts";
 import { providers } from "./providers/providers.ts";
@@ -14,6 +14,7 @@ export type CreateAgentOptions = {
   model?: string;
   cwd?: string;
   sessionId?: string;
+  onProgress?: (message: string) => void;
   onText?: (text: string) => void;
   approveShell?: (
     request: { readonly command: string; readonly directory: string },
@@ -29,7 +30,7 @@ export type Agent = {
   [Symbol.dispose](): void;
 };
 
-async function openSession(options: CreateAgentOptions, directory: string) {
+async function openSession(options: CreateAgentOptions, directory: string, saved: Configuration) {
   async function readHeader({ header }: LocalAgentSession) {
     checkProvider(header.provider, options.provider);
 
@@ -43,7 +44,6 @@ async function openSession(options: CreateAgentOptions, directory: string) {
       directory,
     );
 
-  const saved = await readConfiguration();
   const provider = parseProviderName(options.provider ?? saved.provider ?? "openai");
   const model =
     options.model ?? saved.models?.[provider] ?? providerDefaults[provider].defaultModel;
@@ -56,11 +56,15 @@ export async function createAgent(options: CreateAgentOptions = {}): Promise<Age
 
   if (!(await stat(directory)).isDirectory()) throw new Error("Expected a working directory.");
 
-  const header = await openSession(options, directory);
+  const saved = await readConfiguration();
+  const header = await openSession(options, directory, saved);
   const { sessionId, provider } = header;
   const model = options.model ?? header.model;
   const lifetime = new AbortController();
-  const tools = await createToolRegistry(directory, options.approveShell);
+  const tools = await createToolRegistry(directory, {
+    approveShell: options.approveShell,
+    webSearch: { provider: saved.search, onProgress: options.onProgress },
+  });
   const onText = options.onText ?? (() => {});
 
   async function prompt(text: string, request: { signal?: AbortSignal } = {}) {

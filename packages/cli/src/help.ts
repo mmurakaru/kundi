@@ -4,6 +4,7 @@ export const PROMPT_USAGE = 'kundi prompt [--provider <openai|xai>] [--model <mo
 export const RESUME_USAGE = 'kundi resume (--last | <session-id>) "prompt"';
 export const MODELS_USAGE = "kundi models [--provider <openai|xai>]";
 export const CONFIG_SET_USAGE = `kundi config set provider <openai|xai>
+  kundi config set search <exa|parallel>
   kundi config set prompt-alignment <left|right>`;
 export const HELP_TEXT = `A lean coding agent.
 

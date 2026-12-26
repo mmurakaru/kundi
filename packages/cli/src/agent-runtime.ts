@@ -4,7 +4,12 @@ import { z } from "zod";
 import type { AgentMessage, AgentToolCall } from "@kundi/agent";
 import { runTracedAgentLoop } from "@kundi/agent/traced";
 import type { TracedAgentLoopOptions } from "@kundi/agent/traced/types";
-import { createToolRegistry, type ShellApproval } from "@kundi/tools";
+import {
+  createToolRegistry,
+  webSearchQuery,
+  type SearchProvider,
+  type ShellApproval,
+} from "@kundi/tools";
 import { escapeTerminalControls, type TerminalTurn, type TranscriptEntry } from "@kundi/tui";
 import { throwIfAgentRunStopped } from "./agent-result.ts";
 import {
@@ -30,6 +35,7 @@ type TurnOptions = {
   selection: SessionSelection | undefined;
   origin: SessionOrigin;
   requestedProvider: string | undefined;
+  searchProvider: SearchProvider | undefined;
   selectModel: (savedModel: string) => string | undefined;
   effort: ReasoningOptions["effort"];
   signal: AbortSignal;
@@ -53,7 +59,10 @@ export async function runTurn(text: string, turn: TerminalTurn | undefined, opti
       : stdin.isTTY && stderr.isTTY
         ? shellApproval(interrupt)
         : undefined;
-    const tools = await createToolRegistry(process.cwd(), approval);
+    const tools = await createToolRegistry(process.cwd(), {
+      approveShell: approval,
+      webSearch: { provider: options.searchProvider, onProgress: turn?.onProgress },
+    });
     const model = await providers[provider].model(
       selectModel(session.header.model),
       runSignal,
@@ -112,6 +121,12 @@ function createTranscriptReader() {
       const input = readInput.safeParse(call.arguments);
 
       if (input.success) return [{ readPath: input.data.path }];
+    }
+
+    if (call.name === "web_search") {
+      const query = webSearchQuery.safeParse(call.arguments);
+
+      if (query.success) return [{ searchQuery: query.data, callId: call.id }];
     }
 
     if (call.name === "shell") {

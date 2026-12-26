@@ -35,6 +35,7 @@ export function createScreenState(
     history: [...history],
     prompt: emptyPrompt,
     streaming: "",
+    progress: { callId: "", message: "" },
     approval: "",
     approvalVisible: false,
     scroll: { position: 0, maximum: 0, page: 1 },

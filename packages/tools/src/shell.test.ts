@@ -11,7 +11,7 @@ describe("workspace shell tool", () => {
     // Arrange
     await using workspace = await mkdtempDisposable(join(tmpdir(), "kundi-shell-"));
     const approve = vi.fn(async () => true);
-    const tools = await createToolRegistry(workspace.path, approve);
+    const tools = await createToolRegistry(workspace.path, { approveShell: approve });
     const command = "printf 'check done'";
 
     // Act
@@ -26,7 +26,7 @@ describe("workspace shell tool", () => {
     // Arrange
     await using workspace = await mkdtempDisposable(join(tmpdir(), "kundi-shell-"));
     const approve = vi.fn(async () => false);
-    const tools = await createToolRegistry(workspace.path, approve);
+    const tools = await createToolRegistry(workspace.path, { approveShell: approve });
 
     // Act
     const result = tools.run(

@@ -66,6 +66,7 @@ export async function runProviderPrompt(
       selection: current,
       origin,
       requestedProvider,
+      searchProvider: saved.search,
       selectModel: (savedModel) => (selection ? (values.model ?? savedModel) : defaultModel),
       effort,
       signal,

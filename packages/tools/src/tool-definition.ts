@@ -7,7 +7,11 @@ export function defineTool<Schema extends z.ZodType>(
   name: string,
   description: string,
   schema: Schema,
-  execute: (input: z.output<Schema>, signal: AbortSignal) => ReturnType<ToolHandler>,
+  execute: (
+    input: z.output<Schema>,
+    signal: AbortSignal,
+    callId: string,
+  ) => ReturnType<ToolHandler>,
 ): Tool {
   const parameters = z.toJSONSchema(schema, { target: TOOL_SCHEMA_TARGET });
   const strict =
@@ -26,7 +30,7 @@ export function defineTool<Schema extends z.ZodType>(
 
       if (!input.success) throw new Error(`Invalid arguments for ${name}.`);
 
-      return execute(input.data, signal);
+      return execute(input.data, signal, call.id);
     },
   };
 }

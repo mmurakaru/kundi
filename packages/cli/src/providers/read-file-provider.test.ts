@@ -152,6 +152,7 @@ describe("read provider round trip", () => {
         "grep",
         "edit",
         "write",
+        "web_search",
       ]);
       expect(initialRequest.tools[0]).toMatchObject({
         type: "function",

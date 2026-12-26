@@ -1,0 +1,31 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "text": "{\n  \"results\": [\n    {\n      \"url\": \"https://nodejs.org/learn/modules/how-to-use-streams\",\n      \"title\": \"How To Use Streams | Node.js Learn\",\n      \"publish_date\": null,\n      \"excerpts\": [\n        \"This approach differs from loading the entire dataset into memory at once.\"\n      ]\n    },\n    {\n      \"url\": \"https://nodejs.org/download/release/latest-v27.x/docs/api/stream/types-of-streams.html\",\n      \"title\": \"Types of streams | Node.js 27.0.0 Documentation\",\n      \"publish_date\": null,\n      \"excerpts\": [\n        \"On this page  \\n# [Types of streams](#types-of-streams)\"\n      ]\n    }\n  ],\n  \"warnings\": null,\n  \"metadata\": null\n}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "results": [
+        {
+          "url": "https://nodejs.org/learn/modules/how-to-use-streams",
+          "title": "How To Use Streams | Node.js Learn",
+          "publish_date": null,
+          "excerpts": ["This approach differs from loading the entire dataset into memory at once."]
+        },
+        {
+          "url": "https://nodejs.org/download/release/latest-v27.x/docs/api/stream/types-of-streams.html",
+          "title": "Types of streams | Node.js 27.0.0 Documentation",
+          "publish_date": null,
+          "excerpts": ["On this page  \n# [Types of streams](#types-of-streams)"]
+        }
+      ],
+      "warnings": null,
+      "metadata": null
+    }
+  }
+}
