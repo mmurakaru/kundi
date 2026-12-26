@@ -1,0 +1,15 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Title: Stream | Node.js v26.15.1 Documentation\nURL: https://nodejs.org/api/stream.html\nPublished: N/A\nAuthor: N/A\nHighlights:\n## Stream#\n\nStability: 2 - Stable\n\n---\n\nTitle: How To Use Streams | Node.js Learn\nURL: https://nodejs.org/learn/modules/how-to-use-streams\nPublished: N/A\nAuthor: N/A\nHighlights:\n## What are Node.js Streams?",
+        "_meta": {
+          "searchTime": 95.7
+        }
+      }
+    ]
+  },
+  "jsonrpc": "2.0",
+  "id": 1
+}

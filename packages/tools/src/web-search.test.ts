@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import exaResponse from "../test/fixtures/exa.json" with { type: "json" };
+import parallelResponse from "../test/fixtures/parallel.json" with { type: "json" };
 import { createToolRegistry } from "./registry.ts";
 
 const call = { id: "search", name: "web_search", arguments: { query: "Node.js streams" } };
@@ -30,17 +32,7 @@ afterEach(() => {
 
 describe("web search tool", () => {
   it("returns sources from Exa without credentials or a second request", async () => {
-    const text = [
-      "Title: Streams\nURL: https://nodejs.org/api/stream.html\nHighlights:\nReadable streams",
-      "Title: Pipes\nURL: https://example.org/pipes\nText: Connect streams",
-    ].join("\n\n---\n\n");
-    const result = { content: [{ type: "text", text }] };
-    const requests = interceptSearch(
-      () =>
-        new Response(`event: message\ndata: ${JSON.stringify({ id: 1, result })}\n\n`, {
-          headers: { "Content-Type": "text/event-stream" },
-        }),
-    );
+    const requests = interceptSearch(() => Response.json(exaResponse));
     const tools = await createToolRegistry(process.cwd());
 
     const output = await tools.run(call, signal);
@@ -57,11 +49,39 @@ describe("web search tool", () => {
       provider: "exa",
       results: [
         {
-          title: "Streams",
+          title: "Stream | Node.js v26.15.1 Documentation",
           url: "https://nodejs.org/api/stream.html",
-          snippet: "Readable streams",
+          snippet: "## Stream#\n\nStability: 2 - Stable",
         },
-        { title: "Pipes", url: "https://example.org/pipes", snippet: "Connect streams" },
+        {
+          title: "How To Use Streams | Node.js Learn",
+          url: "https://nodejs.org/learn/modules/how-to-use-streams",
+          snippet: "## What are Node.js Streams?",
+        },
+      ],
+    });
+  });
+
+  it("returns both sources and their excerpts from a recorded Parallel response", async () => {
+    interceptSearch(() => Response.json(parallelResponse));
+    const tools = await createToolRegistry(process.cwd(), { webSearch: { provider: "parallel" } });
+
+    const output = await tools.run(call, signal);
+
+    expect(output).toEqual({
+      truncated: false,
+      provider: "parallel",
+      results: [
+        {
+          title: "How To Use Streams | Node.js Learn",
+          url: "https://nodejs.org/learn/modules/how-to-use-streams",
+          snippet: "This approach differs from loading the entire dataset into memory at once.",
+        },
+        {
+          title: "Types of streams | Node.js 27.0.0 Documentation",
+          url: "https://nodejs.org/download/release/latest-v27.x/docs/api/stream/types-of-streams.html",
+          snippet: "On this page  \n# [Types of streams](#types-of-streams)",
+        },
       ],
     });
   });
