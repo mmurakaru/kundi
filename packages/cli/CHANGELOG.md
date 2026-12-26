@@ -1,5 +1,19 @@
 # @kundi/cli
 
+## 0.1.0-beta.14
+
+### Minor Changes
+
+- 187cdc5: Add web search with Exa and Parallel. Both services work without an API key.
+
+### Patch Changes
+
+- 7abfba4: Update the OpenAI SDK to 7.76.0.
+- 5bac0e0: Update the OpenAI SDK to 7.77.0.
+- 657dae3: Update the OpenAI SDK to 7.74.1.
+- Updated dependencies [187cdc5]
+  - @kundi/tools@0.1.0-beta.4
+
 ## 0.1.0-beta.13
 
 ### Patch Changes

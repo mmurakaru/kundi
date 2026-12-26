@@ -1,5 +1,11 @@
 # @kundi/tools
 
+## 0.1.0-beta.4
+
+### Minor Changes
+
+- 187cdc5: Add web search with Exa and Parallel. Both services work without an API key.
+
 ## 0.1.0-beta.3
 
 ### Patch Changes
